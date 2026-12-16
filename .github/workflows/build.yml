@@ -1,0 +1,112 @@
+name: DockShelf installers
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 要构建的平台
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - linux-amd64
+          - linux-arm64
+          - windows-amd64
+          - windows-arm64
+          - macos-amd64
+          - macos-arm64
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dockshelf-installers-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: select
+        name: Select native runners
+        env:
+          TARGET: ${{ inputs.target || 'all' }}
+        run: python3 packaging/github_actions.py matrix "$TARGET" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install GTK, WebKit and system Python dependencies
+        if: runner.os == 'Linux'
+        run: sudo bash packaging/setup_linux.sh
+      - name: Select native Python 3.12
+        if: runner.os != 'Linux'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: ${{ matrix.arch }}
+      - name: Test and package on Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          /usr/bin/python3 packaging/build.py "$TARGET"
+          /usr/bin/python3 packaging/github_actions.py stage "$TARGET"
+      - name: Test and package on Windows or macOS
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          python packaging/build.py "$TARGET"
+          python packaging/github_actions.py stage "$TARGET"
+      - name: Upload installers and SHA-256 checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dockshelf-${{ matrix.target }}
+          path: build/artifact/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+
+  release:
+    name: Publish successful installers to Releases
+    needs: build
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.build.result == 'success' || needs.build.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Collect verified packages from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dockshelf-*
+          path: build/incoming
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Publish installers under the app version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 packaging/release.py

@@ -4,13 +4,15 @@
 
 ## 跨平台构建
 
-[CNB 构建与下载说明](docs/CNB.md)包含首次推送命令、六个目标的文件名、节点接入和校验方法。推送 `main` 自动构建 Linux AMD64 与 ARM64。Windows 和 macOS 各有两个手动构建按钮，需先接入对应架构的自托管节点。
+推送 `main` 后，GitHub Actions 使用托管节点为 Linux、Windows 和 macOS 分别构建 AMD64、ARM64 安装包。也可在 Actions 中手动选择单个平台。成功的安装包直接发布到 GitHub Releases，发布标签取自 [应用版本](dockshelf/__init__.py)，例如 `v1.8.0`。同版本重跑会更新同名文件，新版本会保留历史发布。
+
+首次推送、手动构建和发布权限详见 [GitHub Actions 构建与发布说明](docs/GITHUB.md)。
 
 ## 安装
 
 目标电脑需要图形桌面。管理本机镜像、拉取和推送还需要可运行的 Docker CLI 和 Docker 服务。请用日常登录用户启动应用。使用本机功能时，该用户应能直接执行 `docker image ls`。Linux 使用系统的 GTK 3、WebKitGTK 4.1 和 GObject Introspection。
 
-从 CNB 的 OCI 制品库或本地 `dist` 中选择与电脑对应的安装包。安装包使用固定文件名，在应用右上角的“设置”中查看版本号。Ubuntu 24.04 ARM64 可优先选第一种。
+在 GitHub 仓库的 Releases 中选择版本，从 Assets 下载与电脑对应的安装包。也可以使用本地 `dist` 目录的文件。安装包使用固定文件名，在应用右上角的“设置”中查看版本号。Ubuntu 24.04 ARM64 可优先选第一种。
 
 | 文件 | 适用场景 |
 | --- | --- |
@@ -112,7 +114,7 @@ python3 -m unittest
 python3 packaging/build_linux.py
 ```
 
-完整安装包使用原生 Python 3.12。在目标系统执行 `python3 packaging/build.py`（Windows 使用 `python -X utf8 packaging/build.py`），脚本自动识别平台并在临时环境中安装构建依赖。各系统工具要求和测试命令见 [CNB 构建说明](docs/CNB.md)。从源码运行 Windows 或 macOS 版时，先在虚拟环境使用 `python -m pip install -r packaging/requirements-build.txt` 安装依赖，再运行 `python main.py`。
+完整安装包使用原生 Python 3.12。在目标系统执行 `python3 packaging/build.py`（Windows 使用 `python -X utf8 packaging/build.py`），脚本自动识别平台并在临时环境中安装构建依赖。各系统工具要求和测试命令见 [GitHub Actions 构建说明](docs/GITHUB.md)。从源码运行 Windows 或 macOS 版时，先在虚拟环境使用 `python -m pip install -r packaging/requirements-build.txt` 安装依赖，再运行 `python main.py`。
 
 ## 额外验证
 

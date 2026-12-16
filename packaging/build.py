@@ -1,4 +1,4 @@
-"""Native build entry point for CNB and local runners. Does not publish anything."""
+"""Build and verify native installers locally or on GitHub Actions."""
 import argparse
 import hashlib
 import os
@@ -105,7 +105,7 @@ def main():
     args = parser.parse_args()
     target = current_target()
     if args.target != target:
-        raise SystemExit(f"Runner Python targets {target}, requested {args.target}. Check Python and runner tags.")
+        raise SystemExit(f"Runner Python targets {target}, requested {args.target}. Check Python and the runner architecture.")
     if sys.version_info[:2] != (3,12):
         raise SystemExit("Use Python 3.12 for the native release build.")
     print(f"DockShelf {VERSION} {target} · Python {sys.version.split()[0]}", flush=True)
