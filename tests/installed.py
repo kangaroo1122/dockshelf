@@ -17,9 +17,10 @@ from gi.repository import Gdk, GdkX11
 target = Path(sys.argv[1]).absolute()
 with TemporaryDirectory() as work:
     env = dict(os.environ, XDG_CONFIG_HOME=work, WEBKIT_DISABLE_DMABUF_RENDERER='1')
+    config = Path(work)/"dockshelf"
+    config.mkdir()
+    (config/"settings.json").write_text('{"folder": "~", "mode": "overwrite", "autoCheckUpdates": false}')
     if '--fullscreen' in sys.argv:
-        config = Path(work)/"dockshelf"
-        config.mkdir()
         (config/"window.json").write_text('{"mode":"fullscreen","width":934,"height":604}')
     if '--isolated' in sys.argv:
         env['PYTHONHOME'] = env['PYTHONPATH'] = '/nonexistent'

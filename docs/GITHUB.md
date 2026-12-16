@@ -17,3 +17,5 @@
 | Linux | 系统 Python、GTK 3、WebKitGTK 4.1 等，Ubuntu 可用 [安装脚本](../packaging/setup_linux.sh) 准备依赖 | `/usr/bin/python3 packaging/build.py` |
 
 构建脚本会安装 [Python 依赖](../packaging/requirements-build.txt) 并运行测试。安装包和校验文件 `SHA256SUMS` 保存在 `dist/`。
+
+macOS 构建会为应用和 DMG 安装包分别进行 ad-hoc 签名并验证。安装包未经 Apple 公证，首次打开时系统可能会提示无法验证开发者。

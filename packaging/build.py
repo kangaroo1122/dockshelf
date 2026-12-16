@@ -6,7 +6,6 @@ import platform
 import shutil
 import subprocess
 import sys
-import sysconfig
 import tempfile
 import venv
 from pathlib import Path
@@ -16,25 +15,14 @@ PACK = ROOT / "packaging"
 OUT = ROOT / "dist"
 sys.path.insert(0, str(ROOT))
 from dockshelf import VERSION
+from dockshelf.installers import current_target as native_target, products
 
 
 def current_target():
-    system = {"win32":"windows", "darwin":"macos", "linux":"linux"}.get(sys.platform)
-    cpu = platform.machine().lower()
-    if sys.platform == "win32":
-        # platform.machine() may report the host under x64 emulation.
-        cpu = sysconfig.get_platform().removeprefix("win-").lower()
-    arch = {"amd64":"amd64", "x86_64":"amd64", "aarch64":"arm64", "arm64":"arm64"}.get(cpu)
-    if not system or not arch or sys.maxsize < 2**32:
-        raise SystemExit(f"Unsupported native target {sys.platform} {cpu}")
-    return system + "-" + arch
-
-
-def products(target):
-    system, arch = target.split("-")
-    if system == "linux":
-        return [f"dockshelf_{arch}.deb", f"dockshelf-linux-{arch}.tar.gz", "dockshelf_all.deb"]
-    return [f"DockShelf-{target}." + {"windows":"exe","macos":"dmg"}[system]]
+    target = native_target()
+    if not target:
+        raise SystemExit(f"Unsupported native target {sys.platform} {platform.machine()}")
+    return target
 
 
 def report_failure(message):
@@ -105,6 +93,9 @@ def desktop_package(python, target, stage):
         exe = app / "Contents/MacOS/DockShelf"
         # Apple lipo consumes all remaining arguments as architectures.
         run("lipo", exe, "-verify_arch", platform.machine())
+        # PyInstaller signs the nested binaries. Seal and verify the complete bundle.
+        run("codesign", "--force", "--sign", "-", "--timestamp=none", app)
+        run("codesign", "--verify", "--deep", "--strict", "--verbose=2", app)
         self_test(exe, stage)
         source = stage / "volume"
         source.mkdir()
@@ -112,6 +103,9 @@ def desktop_package(python, target, stage):
         (source / "Applications").symlink_to("/Applications")
         run("hdiutil", "create", "-volname", "DockShelf", "-srcfolder", source,
             "-format", "UDZO", stage / file)
+        run("codesign", "--force", "--sign", "-", "--timestamp=none",
+            "--identifier", "io.dockshelf.Dockshelf.dmg", stage / file)
+        run("codesign", "--verify", "--strict", "--verbose=2", stage / file)
         run("hdiutil", "verify", stage / file)
     if not (stage / file).stat().st_size:
         raise SystemExit(f"Empty package: {file}")

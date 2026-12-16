@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 
 def exercise(start, end):
@@ -77,7 +78,8 @@ def exercise(start, end):
         return bool(steps)
 
     GLib.timeout_add(350, advance)
-    desktop.linux("io.dockshelf.WindowTest")
+    with patch("dockshelf.updates.Updater.check", return_value=None):
+        desktop.linux("io.dockshelf.WindowTest")
     assert not failure and not steps, (failure,steps)
     actual = read_window_state(desktop.SIZE, desktop.MIN_SIZE)
     assert actual == (end, sizes["normal"]), actual

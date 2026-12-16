@@ -21,4 +21,6 @@
 
 ## 下载
 
-在 GitHub Releases 中选择对应系统的 AMD64 或 ARM64 安装包。管理本地镜像需要 Docker CLI 和运行中的 Docker 服务。
+在 [GitHub Releases](https://github.com/kangaroo1122/dockshelf/releases/latest) 选择对应系统的 AMD64 或 ARM64 安装包。管理本地镜像需要 Docker CLI 和运行中的 Docker 服务。
+
+镜仓启动时会检查新版本，每天最多一次。也可在「设置」中手动检查更新或关闭自动检查。发现新版后，点击下载对应的安装包，再手动安装。

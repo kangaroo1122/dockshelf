@@ -10,6 +10,7 @@ from . import VERSION
 from .remote import Remote
 from .engine import Docker, UserError, older_tags
 from .groups import group_labels
+from .updates import Updater
 from .storage import (DEFAULT_PLATFORMS, archive_identity, archive_tags, directory, export_plan, read_settings,
                       save_archive, write_settings)
 
@@ -30,6 +31,8 @@ class Service:
         self.docker = None
         self.images = {}
         self.lock = Lock()
+        self.updater = Updater()
+        self.update_lock = Lock()
         self.last_folder = None
         self.archives = []
         self.pending_import = {}
@@ -128,7 +131,12 @@ class Service:
             return {"prefs": read_settings(), "home": str(Path.home()), "version": VERSION,
                     "platforms": DEFAULT_PLATFORMS, "source": self.remote.connections.selected}
         if action == "saveSettings":
-            return write_settings(data["folder"], data["mode"], data.get("platform",""))
+            return write_settings(data["folder"], data["mode"], data.get("platform",""),
+                                  data.get("autoCheckUpdates", True))
+        if action == "checkUpdate":
+            return self.updater.check(automatic=data.get("automatic") is True)
+        if action == "openRelease":
+            return self.updater.open_release(data.get("asset"))
         if action == "openFolder" and self.last_folder:
             return show_folder(self.last_folder)
         if action in ("registries", "saveRegistry", "testRegistry", "forgetRegistry",
@@ -171,7 +179,9 @@ class Service:
         if action == "cancelBrowse":
             self.remote.cancel.set()
             return {"value":None}
-        if not self.lock.acquire(blocking=False):
+        # A slow GitHub request must not block image operations or closing the window.
+        lock = self.update_lock if action in ("checkUpdate", "openRelease") else self.lock
+        if not lock.acquire(blocking=False):
             return {"error": "请等待当前操作完成。"}
         try:
             # Remember the desktop selection before connecting, even when the source is offline.
@@ -195,4 +205,4 @@ class Service:
         except Exception as exc:
             return {"error": str(exc) or "操作失败，请重试。"}
         finally:
-            self.lock.release()
+            lock.release()

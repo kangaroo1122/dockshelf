@@ -79,15 +79,21 @@ def preferences(folder, mode, platform=""):
 
 
 def read_settings():
+    saved = {}
     try:
         saved = json.loads(settings_path().read_text(encoding="utf-8"))
-        return preferences(saved["folder"], saved["mode"], saved.get("platform",""))
+        data = preferences(saved["folder"], saved["mode"], saved.get("platform",""))
     except (OSError, KeyError, ValueError, TypeError, UserError, RuntimeError):
-        return {"folder": str(Path.home()), "mode": "overwrite"}
+        data = {"folder": str(Path.home()), "mode": "overwrite"}
+    if isinstance(saved, dict) and saved.get("autoCheckUpdates") is False:
+        data["autoCheckUpdates"] = False
+    return data
 
 
-def write_settings(folder, mode, platform=""):
+def write_settings(folder, mode, platform="", auto_check=True):
     data = preferences(folder, mode, platform)
+    if auto_check is False:
+        data["autoCheckUpdates"] = False
     _write_json(settings_path(), data)
     return data
 

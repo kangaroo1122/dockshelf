@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 import main
 from dockshelf.desktop import load_webview
@@ -20,17 +20,50 @@ with patch.object(sys, "path", [str(ROOT / "packaging"), *sys.path]):
 
 
 class DesktopBuildTests(unittest.TestCase):
-    def test_macos_verifies_input_before_arch_and_before_self_test(self):
+    def test_macos_signs_and_verifies_bundle_before_test_and_dmg_before_publish(self):
         for machine, target in (("arm64", "macos-arm64"), ("x86_64", "macos-amd64")):
-            with self.subTest(machine=machine), patch("sys.platform", "darwin"), \
-                    patch("platform.machine", return_value=machine), patch.object(build, "run") as run, \
-                    patch.object(build, "self_test", side_effect=RuntimeError("stop before DMG")) as check:
-                with self.assertRaisesRegex(RuntimeError, "stop before DMG"):
-                    build.desktop_package("python", target, ROOT)
-                exe = ROOT / "build" / f"darwin-{machine}" / "DockShelf.app/Contents/MacOS/DockShelf"
-                self.assertEqual(run.call_args_list, [call("python", build.PACK / "freeze.py"),
-                                                       call("lipo", exe, "-verify_arch", machine)])
-                check.assert_called_once_with(exe, ROOT)
+            with self.subTest(machine=machine), tempfile.TemporaryDirectory() as tmp, \
+                    patch("sys.platform", "darwin"), patch("platform.machine", return_value=machine), \
+                    patch.object(Path, "symlink_to"), patch.object(build, "OUT", Path(tmp)), \
+                    patch.object(build, "run") as run:
+                stage = Path(tmp) / "stage"
+                stage.mkdir()
+                app = ROOT / "build" / f"darwin-{machine}" / "DockShelf.app"
+                exe = app / "Contents/MacOS/DockShelf"
+                dmg = stage / f"DockShelf-{target}.dmg"
+                dmg.write_bytes(b"installer")
+                build.desktop_package("python", target, stage)
+                self.assertEqual(run.call_args_list, [
+                    call("python", build.PACK / "freeze.py"),
+                    call("lipo", exe, "-verify_arch", machine),
+                    call("codesign", "--force", "--sign", "-", "--timestamp=none", app),
+                    call("codesign", "--verify", "--deep", "--strict", "--verbose=2", app),
+                    call(exe, "--self-test", timeout=120, env=ANY),
+                    call("ditto", app, stage / "volume" / app.name),
+                    call("hdiutil", "create", "-volname", "DockShelf", "-srcfolder", stage / "volume",
+                         "-format", "UDZO", dmg),
+                    call("codesign", "--force", "--sign", "-", "--timestamp=none",
+                         "--identifier", "io.dockshelf.Dockshelf.dmg", dmg),
+                    call("codesign", "--verify", "--strict", "--verbose=2", dmg),
+                    call("hdiutil", "verify", dmg),
+                ])
+                self.assertTrue((build.OUT / dmg.name).is_file())
+
+    def test_macos_signature_failure_prevents_publishing(self):
+        def fail_verification(*args, **kwargs):
+            if args[:2] == ("codesign", "--verify") and args[-1].suffix == ".dmg":
+                raise subprocess.CalledProcessError(1, args)
+
+        with tempfile.TemporaryDirectory() as tmp, patch("sys.platform", "darwin"), \
+                patch.object(Path, "symlink_to"), patch.object(build, "OUT", Path(tmp)), \
+                patch.object(build, "run", side_effect=fail_verification):
+            stage = Path(tmp) / "stage"
+            stage.mkdir()
+            dmg = stage / "DockShelf-macos-arm64.dmg"
+            dmg.write_bytes(b"invalid")
+            with self.assertRaises(subprocess.CalledProcessError):
+                build.desktop_package("python", "macos-arm64", stage)
+            self.assertFalse((build.OUT / dmg.name).exists())
 
     def test_windows_only_bundles_runtime_on_arm64(self):
         for target in ("windows-amd64", "windows-arm64"):

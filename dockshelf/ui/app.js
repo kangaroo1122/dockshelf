@@ -466,23 +466,89 @@ function bindBrowse(after) {
     if(after) after()
   }
 }
+let updateInfo, updateError = '', checkingUpdates = false
+async function openRelease(asset) {
+  try { await call('openRelease',asset ? {asset} : {}) }
+  catch(e) { showError(e.message) }
+}
+function renderUpdate() {
+  const available = updateInfo?.available
+  const settings = $('settings')
+  settings.classList.toggle('has-update',!!available)
+  settings.title = available ? '发现新版 '+updateInfo.latest : ''
+  settings.setAttribute('aria-label',available ? '设置，'+settings.title : '设置')
+  const check = $('checkUpdate')
+  if(!check) return
+  check.disabled = checkingUpdates
+  check.textContent = checkingUpdates ? '检查中…' : '检查更新'
+  const status = $('updateStatus')
+  status.replaceChildren()
+  status.hidden = checkingUpdates || !(updateError || updateInfo)
+  if(status.hidden) return
+  if(updateError) status.textContent = updateError
+  else if(!available) status.textContent = updateInfo.latest==='v'+version ? '已是最新版本' : '当前版本高于 GitHub 最新正式版 '+updateInfo.latest
+  else {
+    const {latest,assets,target} = updateInfo
+    const label = document.createElement('strong')
+    label.textContent = '发现新版 '+latest
+    status.append(label)
+    if(!assets.length) {
+      status.append('暂无匹配的安装包，请查看 GitHub 发布页。')
+      return
+    }
+    label.textContent += ' · '+target.split('-')[1].toUpperCase()
+    for(const name of assets) {
+      const link = document.createElement('button')
+      link.className = 'link'
+      link.textContent = '下载 '+(name.endsWith('.tar.gz') ? 'TAR.GZ' : name.split('.').pop().toUpperCase())
+      link.title = '在浏览器中下载 '+name+'，下载后请手动安装'
+      link.onclick = () => openRelease(name)
+      status.append(link)
+    }
+  }
+}
+async function checkUpdates(automatic=false) {
+  if(checkingUpdates) return
+  checkingUpdates = true
+  updateError = ''
+  renderUpdate()
+  try { updateInfo = await call('checkUpdate',{automatic}) }
+  catch(e) { updateError = e.message }
+  finally {
+    checkingUpdates = false
+    renderUpdate()
+  }
+}
 $('settings').onclick = () => {
-  dialog('设置',pathInput(true)+`
+  dialog('设置',`
+    <section class="updates">
+      <div><strong>镜仓 DockShelf · v${escapeText(version)}</strong>
+        <button class="link" id="releasePage">GitHub 发布页</button>
+        <button id="checkUpdate">检查更新</button>
+      </div>
+      <label><input id="autoCheckUpdates" type="checkbox">启动时自动检查更新（每天一次）</label>
+      <div id="updateStatus" role="status" hidden></div>
+    </section>
+    ${pathInput(true)}
     <p class="hint">导出时可以临时更换目录。<button class="link" id="default">恢复为用户目录</button></p>
     <label class="title">文件重名时</label>
     <label class="option"><input name="mode" type="radio" value="overwrite"><span>覆盖原文件<small>导出成功后替换同名文件，例如 nginx.tar。</small></span></label>
     <label class="option"><input name="mode" type="radio" value="number"><span>自动编号<small>保留原文件，依次保存为 nginx (1).tar、nginx (2).tar。</small></span></label>
     <label class="title" for="defaultPlatform">远程拉取与导出的默认平台</label>
     <select id="defaultPlatform"></select>
-    <p class="hint">自动选择时优先匹配 Docker 引擎。每次传输前可单独调整。</p>
-    <p class="hint">镜仓 DockShelf · v${escapeText(version)}</p>`, '保存设置', async () => {
-      prefs = await call('saveSettings',{folder:$('folder').value, platform:$('defaultPlatform').value, mode:document.querySelector('input[name=mode]:checked').value})
+    <p class="hint">自动选择时优先匹配 Docker 引擎。每次传输前可单独调整。</p>`, '保存设置', async () => {
+      prefs = await call('saveSettings',{folder:$('folder').value, platform:$('defaultPlatform').value,
+        autoCheckUpdates:$('autoCheckUpdates').checked, mode:document.querySelector('input[name=mode]:checked').value})
       modal.close()
       toast('设置已保存')
     })
   document.querySelector('input[value="'+prefs.mode+'"]').checked = true
   for(const platform of defaultPlatforms) $('defaultPlatform').add(new Option(platform || '自动选择',platform))
   $('defaultPlatform').value=prefs.platform || ''
+  $('autoCheckUpdates').checked = prefs.autoCheckUpdates!==false
+  $('checkUpdate').onclick = () => checkUpdates()
+  $('releasePage').onclick = () => openRelease()
+  renderUpdate()
   $('default').onclick = () => { $('folder').value = home }
   bindBrowse()
 }
@@ -639,6 +705,7 @@ async function start() {
     defaultPlatforms = saved.platforms
     home = saved.home
     version = saved.version
+    if(prefs.autoCheckUpdates!==false) checkUpdates(true)
     populateProfiles(await call("registries"),saved.source)
     await changeSource()
   } catch(e) { empty('error','启动失败',e.message,'重试',start) }

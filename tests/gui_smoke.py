@@ -10,7 +10,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('WebKit2', '4.1')
 from gi.repository import GLib, Gtk, Gdk, WebKit2
 
-from dockshelf import desktop
+from dockshelf import desktop, updates
 from dockshelf.engine import Docker, Image, created_at
 from tests.test_import import make_archive
 from unittest.mock import Mock
@@ -20,6 +20,9 @@ os.environ["XDG_CONFIG_HOME"] = work.name
 out = Path(sys.argv[1] if len(sys.argv) > 1 else work.name)
 out.mkdir(exist_ok=True)
 fixture = "--fixture" in sys.argv
+installers = updates.products(updates.current_target())
+updates.fetch_release = Mock(return_value=("v99.0.0", installers))
+updates.webbrowser.open_new_tab = Mock(return_value=True)
 if "--compact" in sys.argv:
     desktop.SIZE = desktop.MIN_SIZE
 if fixture:
@@ -66,10 +69,12 @@ if fixture:
 steps = [
     ("typeof ready !== 'undefined' && ready && !busy && list.length > 0", "document.title", None),
     ("ready", "document.title", "home"),
-    ("true", "$('settings').click()", None),
+    ("$('settings').classList.contains('has-update')", "$('settings').click()", None),
+    ("$('autoCheckUpdates')?.checked && $('updateStatus').textContent.includes('v99.0.0')", "$('checkUpdate').click()", None),
+    ("!$('checkUpdate').disabled && $('updateStatus').querySelectorAll('button').length===2", "$('updateStatus').querySelector('button').click(); $('autoCheckUpdates').click()", "update"),
     ("$('folder') !== null && document.querySelector('input[value=overwrite]').checked", "document.querySelector('input[value=number]').click(); $('defaultPlatform').value='linux/amd64'; $('folder').value="+repr(work.name)+"; $('confirm').click()", "settings"),
-    ("!modal.open && prefs.mode === 'number'", "$('settings').click()", None),
-    ("document.querySelector('input[value=number]')?.checked && $('defaultPlatform').value==='linux/amd64' && $('folder').value==="+repr(work.name), "$('close').click()", "number"),
+    ("!modal.open && prefs.mode === 'number' && prefs.autoCheckUpdates===false", "$('settings').click()", None),
+    ("!$('autoCheckUpdates').checked && document.querySelector('input[value=number]')?.checked && $('defaultPlatform').value==='linux/amd64' && $('folder').value==="+repr(work.name), "$('close').click()", "number"),
     ("true", "$('search').value = 'not-a-matching-id'; $('search').oninput()", None),
     ("!filtered.length", "$('clear').click(); $('images').querySelector('input').click()", None),
     ("chosen.size === 1", "$('export').click()", "selected"),
@@ -177,6 +182,8 @@ if not done:
 if remote:
     assert len(list((Path(work.name)/"exports").glob("*.tar"))) == 2
 elif fixture:
+    assert updates.fetch_release.call_count == 2
+    updates.webbrowser.open_new_tab.assert_called_once_with(f"{updates.RELEASES}/download/v99.0.0/{installers[0]}")
     chooser.set_select_multiple.assert_called_with(True)
     assert source.is_file() and second.is_file()
     assert len(list(Path(work.name).glob("*.tar"))) == 3
