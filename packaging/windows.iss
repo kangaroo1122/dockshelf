@@ -18,11 +18,15 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
 [Files]
 Source: "{#AppFiles}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\DockShelf"; Filename: "{app}\DockShelf.exe"
+Name: "{userdesktop}\DockShelf"; Filename: "{app}\DockShelf.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\DockShelf.exe"; Description: "Start DockShelf"; Flags: nowait postinstall skipifsilent
