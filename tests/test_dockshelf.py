@@ -11,13 +11,13 @@ from dockshelf.service import Service
 from dockshelf.storage import export_plan, read_settings, save_archive, write_settings
 
 
-def row(num=1, repo="seres-two/quality-statistics-job", tag="2.0.12"):
+def row(num=1, repo="demo-team/report-worker", tag="1.2.0"):
     return {"Repository": repo, "Tag": tag, "ID": "sha256:" + str(num)*64, "Size": "1.23GB",
             "CreatedAt": "2026-04-07 10:27:00 +0800 CST"}
 
 
 ONE = Image.parse(row(), False)
-TWO = Image.parse(row(2, "registry:5000/other/quality-statistics-job", "latest"), False)
+TWO = Image.parse(row(2, "registry:5000/other/report-worker", "latest"), False)
 LOOSE = Image.parse(row(3, "<none>", "<none>"), True)
 
 
@@ -44,24 +44,24 @@ class SettingsAndArchives(unittest.TestCase):
     def test_export_names(self):
         plan = export_plan([ONE,TWO,LOOSE], self.folder, "overwrite")
         self.assertEqual([item["name"] for item in plan],
-                         ["quality-statistics-job.tar","quality-statistics-job (1).tar","333333333333.tar"])
+                         ["report-worker.tar","report-worker (1).tar","333333333333.tar"])
         self.assertFalse(any(item["replace"] for item in plan))
 
     def test_number_and_overwrite(self):
-        for name in ("quality-statistics-job.tar", "quality-statistics-job (1).tar"):
+        for name in ("report-worker.tar", "report-worker (1).tar"):
             (self.folder/name).write_text("old")
         numbered = export_plan([ONE,TWO], self.folder, "number")
         self.assertEqual([item["name"] for item in numbered],
-                         ["quality-statistics-job (2).tar","quality-statistics-job (3).tar"])
+                         ["report-worker (2).tar","report-worker (3).tar"])
         replace = export_plan([ONE,TWO], self.folder, "overwrite")
         self.assertTrue(replace[0]["replace"])
-        self.assertEqual(replace[1]["name"],"quality-statistics-job (2).tar")
+        self.assertEqual(replace[1]["name"],"report-worker (2).tar")
 
     def test_bad_destination_and_symlinks(self):
         target = self.folder / "secret"
         target.write_bytes(b"keep")
         try:
-            (self.folder / "quality-statistics-job.tar").symlink_to(target)
+            (self.folder / "report-worker.tar").symlink_to(target)
         except OSError as exc:
             if getattr(exc, "winerror", None) == 1314:
                 self.skipTest("Windows runner lacks symlink privilege")
@@ -119,8 +119,8 @@ class Engine(unittest.TestCase):
         self.addCleanup(current.stop)
 
     def test_fields(self):
-        self.assertEqual(ONE.ref,"seres-two/quality-statistics-job:2.0.12")
-        self.assertEqual(TWO.ref,"registry:5000/other/quality-statistics-job:latest")
+        self.assertEqual(ONE.ref,"demo-team/report-worker:1.2.0")
+        self.assertEqual(TWO.ref,"registry:5000/other/report-worker:latest")
         self.assertEqual(LOOSE.ref, LOOSE.id)
         self.assertEqual(size_bytes("1.23GB"),1230000000)
         self.assertEqual(size_bytes("456kB"),456000)
@@ -198,7 +198,7 @@ class OlderTags(unittest.TestCase):
 
     def test_excludes_unknown_dangling_and_separate_repositories(self):
         items = [ONE, replace(TWO, timestamp=ONE.timestamp+4), LOOSE,
-                 self.tag(4, "dev", 2, "other/quality-statistics-job"),
+                 self.tag(4, "dev", 2, "other/report-worker"),
                  replace(self.tag(5, "unknown"), timestamp=0),
                  replace(self.tag(6, "none", 10), dangling=True),
                  replace(self.tag(7, "digest", 10), tag="")]

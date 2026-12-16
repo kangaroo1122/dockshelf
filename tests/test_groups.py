@@ -10,18 +10,18 @@ def labels(*repos):
 
 class GroupTests(unittest.TestCase):
     def test_registry_port_and_nested_project(self):
-        self.assertEqual(split_repository("seres-two/quality-job"), ("docker.io", "seres-two", "quality-job"))
+        self.assertEqual(split_repository("demo-team/report-job"), ("docker.io", "demo-team", "report-job"))
         self.assertEqual(split_repository("localhost:5000/team/qa/api"), ("localhost:5000", "team/qa", "api"))
         self.assertEqual(split_repository("[::1]:5000/qa/api"), ("[::1]:5000", "qa", "api"))
         self.assertEqual(split_repository("localhost/api"), ("localhost", "", "api"))
         self.assertEqual(split_repository("python"), ("docker.io", "", "python"))
 
     def test_smart_groups_use_full_project_paths(self):
-        groups = labels("seres-two/quality-statistics-job","seres-two/quality-api","company/quality-api",
+        groups = labels("demo-team/report-worker","demo-team/report-api","company/report-api",
                         "a.example:5000/team/qa/redis", "b.example/team/qa/redis","localhost:8000/api")
-        self.assertEqual(groups["seres-two/quality-api"]["smart"],"seres-two")
-        self.assertEqual(groups["seres-two/quality-statistics-job"]["smart"],"seres-two")
-        self.assertEqual(groups["company/quality-api"]["smart"],"company")
+        self.assertEqual(groups["demo-team/report-api"]["smart"],"demo-team")
+        self.assertEqual(groups["demo-team/report-worker"]["smart"],"demo-team")
+        self.assertEqual(groups["company/report-api"]["smart"],"company")
         self.assertEqual(groups["a.example:5000/team/qa/redis"]["smart"],"a.example:5000/team/qa")
         self.assertEqual(groups["b.example/team/qa/redis"]["smart"],"b.example/team/qa")
         self.assertEqual(groups["localhost:8000/api"]["smart"],"localhost:8000")

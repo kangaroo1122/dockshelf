@@ -23,7 +23,7 @@ fixture = "--fixture" in sys.argv
 if "--compact" in sys.argv:
     desktop.SIZE = desktop.MIN_SIZE
 if fixture:
-    rows = [('seres-two/quality-statistics-job', '2.0.12'), ('seres-two/quality-statistics-job','2.0.11'),
+    rows = [('demo-team/report-worker', '1.2.0'), ('demo-team/report-worker','1.1.0'),
             ('redis','stable'), ('redis','dev'), ('',''), ('python','3.11-slim'), ('postgres','16'), ('localhost:5000/team/app','latest')]
     images = {}
     for index, (repo, tag) in enumerate(rows):
@@ -76,7 +76,7 @@ steps = [
     ("!!$('preview') && !$('confirm').disabled", "$('cancel').click()", "preview"),
 ]
 if fixture:
-    (Path(work.name)/'quality-statistics-job.tar').write_bytes(b'keep-me')
+    (Path(work.name)/'report-worker.tar').write_bytes(b'keep-me')
     steps.extend([
         ("document.querySelector('.platforms').textContent==='linux/arm64' && document.querySelectorAll('.platforms')[2].children.length===2 && document.querySelectorAll('.platforms')[4].textContent==='未知'", "document.querySelector('[data-sort=platform]').click()", None),
         ("sortKey==='platform' && ascending", "$('search').value='REDIS ARM64'; $('search').oninput()", "platform-sort"),
@@ -85,11 +85,11 @@ if fixture:
         ("filtered.length===2 && filtered.every(item => item.platforms.includes('linux/arm64'))", "$('all').click()", "platform-filter"),
         ("chosen.size===2", "$('groupMode').value='smart'; $('groupMode').onchange(); document.querySelector('[data-sort=timestamp]').click()", None),
         ("!$('groups').hidden && groupCounts.length===7", "$('browseGroups').click()", "groups"),
-        ("$('groupPicker').open", "$('groupQuery').value='SERES'; $('groupQuery').oninput()", "groups-all"),
+        ("$('groupPicker').open", "$('groupQuery').value='DEMO'; $('groupQuery').oninput()", "groups-all"),
         ("$('groupOptions').children.length===1", "$('groupOptions').firstChild.click()", "group-search"),
-        ("!$('groupPicker').open && selectedGroup==='seres-two' && filtered.length===2 && !chosen.size", "$('all').click()", "group-selected"),
-        ("chosen.size===2 && filtered.every(x => x.repo.startsWith('seres-two/'))", "$('oldToggle').click()", None),
-        ("chosen.size===0 && filtered.length===1 && filtered[0].tag==='2.0.11'", "$('all').click()", "group-old"),
+        ("!$('groupPicker').open && selectedGroup==='demo-team' && filtered.length===2 && !chosen.size", "$('all').click()", "group-selected"),
+        ("chosen.size===2 && filtered.every(x => x.repo.startsWith('demo-team/'))", "$('oldToggle').click()", None),
+        ("chosen.size===0 && filtered.length===1 && filtered[0].tag==='1.1.0'", "$('all').click()", "group-old"),
         ("chosen.size===1", "$('groupMode').value='registry'; $('groupMode').onchange(); $('oldToggle').click()", None),
         ("!chosen.size && !selectedGroup && groupCounts.length===4", "$('groupList').querySelector('[data-name=\"docker.io\"]').click()", "registries"),
         ("selectedGroup==='docker.io' && filtered.length===6", "$('search').value='python'; $('search').oninput()", None),
@@ -99,14 +99,14 @@ if fixture:
         ("selectedGroup==='redis' && filtered.length===2", "$('groupMode').value='smart'; $('groupMode').onchange()", None),
         ("$('oldCount').textContent==='2' && document.querySelectorAll('.old-badge').length===2", "$('oldToggle').click()", None),
         ("filtered.length===2 && filtered.every(x=>x.newerTag) && chosen.size===0", "$('all').click()", "older"),
-        ("chosen.size===2", "$('search').value='QUALITY'; $('search').oninput()", None),
-        ("filtered.length===1 && filtered[0].tag==='2.0.11' && chosen.size===0", "$('showAll').click()", "filtered"),
-        ("filtered.length===2", "$('search').value='QUALITY'; $('search').oninput(); $('all').click(); $('export').click()", None),
-        ("!!$('preview') && !$('confirm').disabled && $('preview').innerText.includes('quality-statistics-job (2).tar')", "$('folder').value="+repr(work.name)+"; $('folder').oninput()", "batch"),
+        ("chosen.size===2", "$('search').value='REPORT'; $('search').oninput()", None),
+        ("filtered.length===1 && filtered[0].tag==='1.1.0' && chosen.size===0", "$('showAll').click()", "filtered"),
+        ("filtered.length===2", "$('search').value='REPORT'; $('search').oninput(); $('all').click(); $('export').click()", None),
+        ("!!$('preview') && !$('confirm').disabled && $('preview').innerText.includes('report-worker (2).tar')", "$('folder').value="+repr(work.name)+"; $('folder').oninput()", "batch"),
         ("!!$('preview') && !$('confirm').disabled", "$('confirm').click()", None),
         ("!locked && $('dialog-title').textContent.includes('2 项成功')", "$('cancel').click(); $('clear').click(); $('filter').value='older'; $('filter').onchange(); $('all').click(); $('remove').click()", "export"),
-        ("$('dialog-title').textContent.includes('删除') && document.querySelectorAll('.comparison').length===2 && $('content').innerText.includes('2.0.12')", "$('confirm').click()", "delete"),
-        ("!locked && !modal.open && list.length===6 && filtered.length===0 && $('oldCount').textContent==='0' && list.some(x=>x.tag==='2.0.12') && list.some(x=>x.tag==='stable')", "$('showAll').click(); $('prune').click()", "no-older"),
+        ("$('dialog-title').textContent.includes('删除') && document.querySelectorAll('.comparison').length===2 && $('content').innerText.includes('1.2.0')", "$('confirm').click()", "delete"),
+        ("!locked && !modal.open && list.length===6 && filtered.length===0 && $('oldCount').textContent==='0' && list.some(x=>x.tag==='1.2.0') && list.some(x=>x.tag==='stable')", "$('showAll').click(); $('prune').click()", "no-older"),
         ("$('dialog-title').textContent.includes('清理')", "$('confirm').click()", "prune"),
         ("!locked && !modal.open && list.length===5", "$('clear').click()", None),
         ("true", "$('browseGroups').click()", "remaining"),
@@ -180,6 +180,6 @@ elif fixture:
     chooser.set_select_multiple.assert_called_with(True)
     assert source.is_file() and second.is_file()
     assert len(list(Path(work.name).glob("*.tar"))) == 3
-    assert (Path(work.name)/'quality-statistics-job.tar').read_bytes() == b'keep-me'
-    assert (Path(work.name)/'quality-statistics-job (1).tar').read_bytes() == b'archive'
-    assert (Path(work.name)/'quality-statistics-job (2).tar').read_bytes() == b'archive'
+    assert (Path(work.name)/'report-worker.tar').read_bytes() == b'keep-me'
+    assert (Path(work.name)/'report-worker (1).tar').read_bytes() == b'archive'
+    assert (Path(work.name)/'report-worker (2).tar').read_bytes() == b'archive'
