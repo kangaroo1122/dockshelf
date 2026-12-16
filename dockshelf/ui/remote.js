@@ -56,8 +56,11 @@ function showRange(data) {
   $('moreRemote').hidden = !data.more
   $('clearRange').hidden = !rangeQuery
   $('range').textContent = rangeQuery ? '查找 · '+rangeQuery : '查找远程标签'
-  $('rangeInfo').textContent = (data.more ? '还有未加载的标签，当前仅对已加载项筛选和比较' :
-    '已检查 '+data.repositories+' 个镜像路径') + (data.context ? ' · '+data.host : '')
+  const scope = data.tagLimit ? '每个镜像显示最新 '+data.tagLimit+' 个标签' : ''
+  const status = data.more ? (rangeQuery ? '还有标签未检查' : '还有镜像未加载') : '已检查 '+data.repositories+' 个镜像路径'
+  $('rangeInfo').textContent = data.context ? [scope,status,data.host].filter(Boolean).join(' · ') : ''
+  $('rangeInfo').title = data.tagLimit ? '按推送时间选取，仓库未提供时按镜像创建时间选取。可查找更早的标签。' : ''
+  $('moreRemote').textContent = rangeQuery ? '加载更多' : '加载更多镜像'
 }
 $('moreRemote').onclick = () => refresh(true)
 $('issues').onclick = () => dialog('部分镜像未能读取', '<div class="files">'+issues.map(x=>'<div class="file">'+escapeText(x)+'</div>').join('')+'</div>','关闭')
@@ -71,7 +74,7 @@ function searchRegistry(value) {
 $('clearRange').onclick = () => searchRegistry('')
 $('range').onclick = () => {
   dialog('查找远程标签','<div class="path"><input id="rangeQuery" placeholder="输入路径或标签，例如 team/app:2.0" value="'+escapeText(rangeQuery)+'"></div>'+
-    '<p class="hint">在连接范围内匹配镜像路径或标签，再分批读取详情。留空恢复全部。</p>','查找',() => {
+    '<p class="hint">可查找历史标签。输入镜像路径可查看该镜像的全部标签，留空恢复默认列表。</p>','查找',() => {
     const query = $('rangeQuery').value
     modal.close()
     return searchRegistry(query)

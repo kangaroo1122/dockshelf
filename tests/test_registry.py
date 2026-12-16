@@ -183,6 +183,85 @@ class Profiles(unittest.TestCase):
                 request.assert_not_called()
 
 
+class RecentRemoteTags(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        settings = patch("dockshelf.connections.settings_path", return_value=Path(tmp.name)/"settings.json")
+        offline = patch("dockshelf.remote.local_snapshot", side_effect=UserError("offline"))
+        for item in (settings, offline):
+            item.start()
+            self.addCleanup(item.stop)
+        self.service = Service()
+        self.client = Registry(dict(profile(dict(name="Test", url="registry.example.org")), id="test"))
+        self.service.remote.client = Mock(return_value=self.client)
+        self.pushed, self.configs, self.manifests = {}, {}, {}
+        self.client.repositories = lambda: list(self.pushed)
+        self.client.tags = self.pushed.__getitem__
+        self.client.manifest = Mock(side_effect=lambda repo, tag: self.manifests[repo, tag])
+        self.client.config = Mock(side_effect=lambda repo, key: self.configs[key])
+
+    def add(self, repo, tag, day, pushed=0):
+        self.pushed.setdefault(repo, {})[tag] = pushed
+        created = f"2025-01-{day:02d}T00:00:00Z" if day else None
+        config = json.dumps(dict(created=created, os="linux", architecture="amd64", rootfs={})).encode()
+        self.configs[digest(config)] = config
+        doc = dict(config=dict(digest=digest(config), size=len(config)), layers=[])
+        self.manifests[repo, tag] = doc, json.dumps(doc).encode(), ""
+
+    def browse(self, query="", more=False):
+        return self.service.handle("remoteMore" if more else "remoteList", dict(id="test", query=query))
+
+    @patch("dockshelf.remote.BATCH", 3)
+    def test_push_times_limit_manifest_requests_per_path(self):
+        for repo in ("one/api", "two/api"):
+            for day, tag in enumerate(("v99", "dev", "stable", "release", "v1"), 1):
+                self.add(repo, tag, day, pushed=100-day)
+        first = self.browse()
+        self.assertTrue(first["more"])
+        self.assertEqual(first["tagLimit"], 3)
+        self.assertEqual(self.client.manifest.call_count, 3)
+        second = self.browse(more=True)
+        self.assertFalse(second["more"])
+        expected = {(repo, tag) for repo in self.pushed for tag in ("v99", "dev", "stable")}
+        self.assertEqual({(row["repo"], row["tag"]) for row in second["images"]}, expected)
+        self.assertCountEqual([c.args for c in self.client.manifest.call_args_list], expected)
+
+    @patch("dockshelf.remote.BATCH", 2)
+    def test_creation_time_spans_batches_and_refresh_checks_moved_tags(self):
+        for day, tag in enumerate(("latest", "v99", "stable", "release", "v1")):
+            self.add("team/api", tag, day)
+        first = self.browse()
+        self.assertFalse(first["more"])
+        self.assertEqual([row["tag"] for row in first["images"]], ["v1", "release", "stable"])
+        self.assertEqual(self.client.config.call_count, 5)
+        self.add("team/api", "v99", 10)
+        self.assertEqual([row["tag"] for row in self.browse()["images"]], ["v99", "v1", "release"])
+        self.assertEqual(self.client.config.call_count, 6)
+
+    @patch("dockshelf.remote.BATCH", 3)
+    def test_history_search_pages_and_reset(self):
+        for day in range(1, 6):
+            self.add("team/api", f"tag-{day}", day, pushed=day)
+        self.add("team/worker", "other", 1)
+        self.client.tags = Mock(side_effect=self.pushed.__getitem__)
+        first = self.browse("TEAM/API:")
+        self.client.tags.assert_called_once_with("team/api")
+        self.assertEqual(first["tagLimit"], 0)
+        self.assertTrue(first["more"])
+        self.assertEqual(len(self.browse("TEAM/API:", more=True)["images"]), 5)
+        self.client.manifest.reset_mock()
+        historical, = self.browse(":tag-1")["images"]
+        self.client.manifest.assert_called_once_with("team/api", "tag-1")
+        self.assertEqual(historical["tag"], "tag-1")
+        default = self.browse()
+        self.assertEqual(len(default["images"]), 3)
+        self.assertTrue(default["more"])
+        with self.assertRaises(UserError):
+            self.service.remote.selection([historical["key"]])
+
+
+
 class Transfers(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

@@ -1,8 +1,11 @@
 """Registry browsing, comparison and one-shot, previewed transfers."""
 import platform as machine
 import tempfile
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from heapq import nlargest
+from itertools import groupby
 from pathlib import Path
 from threading import Event
 
@@ -14,6 +17,8 @@ from .storage import archive_identity, directory, export_plan, read_settings, sa
 from .transfer import Download, archive_images, copy_image, export_tar, import_tar, platform
 
 BATCH = 36
+RECENT_TAGS = 3
+MAX_CACHED_IMAGES = 2048
 
 
 def native_platform():
@@ -32,11 +37,12 @@ def preferred_platform(choices, engine):
     return choices[0]
 
 
-def description(client, job):
+def description(client, job, cached):
     repo, tag, pushed = job
     doc, raw, _ = client.manifest(repo, tag)
     key = digest(raw)
-    variants = {}
+    # A tag can move. Only reuse verified platform data after checking its manifest.
+    variants = cached.get((repo, key))
     hint_key, sizes = client.hints.get((repo,tag), (None,{}))
     if hint_key != key:
         sizes = {}
@@ -69,9 +75,11 @@ def description(client, job):
         size = sum(int(entry["size"]) for entry in [item["config"], *item["layers"]])
         variants.setdefault(name, dict(key=item_key, config=config_id, size=size,
                                        created=timestamp(config.get("created"))))
-    collect(doc, key, {}, 0)
-    if not variants:
-        raise UserError("没有可用的容器镜像平台。")
+    if variants is None:
+        variants = {}
+        collect(doc, key, {}, 0)
+        if not variants:
+            raise UserError("没有可用的容器镜像平台。")
     created = [v["created"] for v in variants.values()]
     item = Image(key, repo, tag, client.ref(repo, tag), sum(v["size"] for v in variants.values()),
                  max(created) if all(created) else 0, False)
@@ -123,8 +131,10 @@ class Remote:
         self.cancel = Event()
         self.reset()
 
-    def reset(self):
-        self.source = None
+    def reset(self, source=None):
+        if source is None or self.source is None or self.source.cfg != source.cfg:
+            self.cached_variants = OrderedDict()
+        self.source = source
         self.items = {}
         self.metadata = {}
         self.pending = []
@@ -173,20 +183,7 @@ class Remote:
             return self.execute(data, progress)
         raise UserError("未知仓库操作。")
 
-    def browse(self, data, progress, more):
-        if not more:
-            self.reset()
-            self.owner.images = {}
-            self.owner.docker = None
-            self.source = self.client(data["id"])
-            self.source.cancel = self.cancel
-            self.query = data.get("query","").strip().lower()
-            self.repos = self.source.repositories()
-            self.unread = self.repos.copy()
-        elif not self.source or self.source.cfg["id"] != data["id"]:
-            raise UserError("仓库已切换，请刷新。")
-        self.source.cancel = self.cancel
-        # Limit work per refresh on large registries. Tag names carry no time ordering.
+    def tag_jobs(self):
         scanned = 0
         while len(self.pending) < BATCH and self.unread and scanned < 60:
             if self.cancel.is_set():
@@ -198,22 +195,65 @@ class Remote:
             except UserError as exc:
                 self.errors.append(repo + " · " + str(exc))
                 continue
-            self.pending.extend((repo, tag, pushed) for tag,pushed in tags.items()
-                                if self.query in (repo+":"+tag).lower())
-        jobs, self.pending = self.pending[:BATCH], self.pending[BATCH:]
+            if self.query:
+                names = (tag for tag in tags if self.query in (repo+":"+tag).lower())
+            elif all(tags.values()):
+                # Harbor and Hub can rank tags before requesting any manifests.
+                names = nlargest(RECENT_TAGS, tags, key=tags.get)
+            else:
+                # Registry V2 lists names, not dates. Never infer age from the tag.
+                names = tags
+            self.pending.extend((repo, tag, tags[tag]) for tag in names)
 
+        # A default page must finish each path to find its newest builds. Searches
+        # can split matching tags across pages because they have no per-path limit.
+        limit = BATCH if self.query else len(self.pending)
+        jobs, self.pending = self.pending[:limit], self.pending[limit:]
+        return jobs
+
+    def inspect_tags(self, jobs, progress):
         def inspect(job):
             try:
-                return description(self.source, job)
+                return description(self.source, job, self.cached_variants)
             except (UserError, OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
                 return f"{job[0]}:{job[1]} · {exc}"
+
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for i, entry in enumerate(pool.map(inspect, jobs),1):
-                progress(dict(index=i,count=len(jobs),ref=jobs[i-1][0]))
-                if isinstance(entry, str):
-                    self.errors.append(entry)
-                    continue
-                image, variants, pushed = entry
+            for start in range(0, len(jobs), BATCH):
+                batch = jobs[start:start+BATCH]
+                for i, entry in enumerate(pool.map(inspect, batch), start+1):
+                    if self.cancel.is_set():
+                        raise UserError("已停止加载。")
+                    progress(dict(index=i,count=len(jobs),ref=jobs[i-1][0]))
+                    if isinstance(entry, str):
+                        self.errors.append(entry)
+                        continue
+                    image, variants, _ = entry
+                    if all(v["config"] for v in variants.values()):
+                        self.cached_variants[image.repo, image.id] = variants
+                        if len(self.cached_variants) > MAX_CACHED_IMAGES:
+                            self.cached_variants.popitem(last=False)
+                    yield entry
+
+    def browse(self, data, progress, more):
+        if not more:
+            self.reset(self.client(data["id"]))
+            self.owner.images = {}
+            self.owner.docker = None
+            self.source.cancel = self.cancel
+            self.query = data.get("query","").strip().lower()
+            # A path before the colon must match the end of the repository name.
+            suffix = self.query.rpartition(":")[0]
+            self.unread = [repo for repo in self.source.repositories() if repo.lower().endswith(suffix)]
+            self.repository_count = len(self.unread)
+        elif not self.source or self.source.cfg["id"] != data["id"]:
+            raise UserError("仓库已切换，请刷新。")
+        self.source.cancel = self.cancel
+        entries = self.inspect_tags(self.tag_jobs(), progress)
+        for _, group in groupby(entries, key=lambda entry: entry[0].repo):
+            if not self.query:
+                group = nlargest(RECENT_TAGS, group, key=lambda entry: entry[0].timestamp)
+            for image, variants, pushed in group:
                 self.items[image.key] = image
                 self.metadata[image.key] = variants, pushed
         if self.cancel.is_set():
@@ -255,7 +295,7 @@ class Remote:
             rows.append(row)
         return dict(images=rows, host=self.source.host, context=self.source.cfg["name"],
                     more=bool(self.unread or self.pending), errors=self.errors[:5],
-                    repositories=len(self.repos))
+                    repositories=self.repository_count, tagLimit=0 if self.query else RECENT_TAGS)
 
     def selection(self, keys):
         if not self.source or not keys or len(set(keys)) != len(keys) or any(k not in self.items for k in keys):

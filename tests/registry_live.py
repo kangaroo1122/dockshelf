@@ -168,6 +168,13 @@ def exercise(root, first, second):
     result = service.handle("transferRun",{"overwrite":[conflicts[0]["ref"]]})
     assert "已变化" in result[0]["error"],result
     assert client.current("demo/quality-job","stable")==stable["id"]
+    # Standard V2 returns names in lexical order, including aliases and old tags.
+    prepare(service, "import", a["id"], [("quality-job", "dev")], [changed])
+    run(service)
+    latest = service.handle("remoteList", {"id":a["id"]})
+    assert {i["tag"] for i in latest["images"]} == {"dev", "multi", "stable"} and not latest["more"]
+    history = service.handle("remoteList", {"id":a["id"], "query":"quality-job:"})
+    assert {i["tag"] for i in history["images"]} == {"dev", "multi", "stable", "old"}
     print("TAR import, conflict skip/overwrite, browse, compare, export, copy, pull, push and race checks passed.")
 
 
