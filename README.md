@@ -2,19 +2,27 @@
 
 中文桌面应用，管理本机 Docker 镜像和远程镜像仓库。支持 TAR 直接上传、下载、按平台拉取、推送和跨仓库复制。界面资源随包提供。
 
+## 跨平台构建
+
+[CNB 构建与下载说明](docs/CNB.md)包含首次推送命令、六个目标的文件名、节点接入和校验方法。推送 `main` 自动构建 Linux AMD64 与 ARM64。Windows 和 macOS 各有两个手动构建按钮，需先接入对应架构的自托管节点。
+
 ## 安装
 
 目标电脑需要图形桌面。管理本机镜像、拉取和推送还需要可运行的 Docker CLI 和 Docker 服务。请用日常登录用户启动应用。使用本机功能时，该用户应能直接执行 `docker image ls`。Linux 使用系统的 GTK 3、WebKitGTK 4.1 和 GObject Introspection。
 
-从 `dist` 选择一种安装方式即可。安装包使用固定文件名，在应用右上角的“设置”中查看版本号。Ubuntu 24.04 ARM64 可优先选第一种。
+从 CNB 的 OCI 制品库或本地 `dist` 中选择与电脑对应的安装包。安装包使用固定文件名，在应用右上角的“设置”中查看版本号。Ubuntu 24.04 ARM64 可优先选第一种。
 
 | 文件 | 适用场景 |
 | --- | --- |
-| `dockshelf_arm64.deb` | Ubuntu 24.04 ARM64 桌面，自带 Python 运行时 |
+| `dockshelf_arm64.deb` 或 `dockshelf_amd64.deb` | Ubuntu 24.04 对应架构桌面，自带 Python 运行时 |
 | `dockshelf_all.deb` | Debian / Ubuntu 多架构通用包，包括 amd64 和 arm64。系统包管理器安装 Python 3.9 及以上版本、python3-gi 等依赖 |
-| `dockshelf-linux-arm64.tar.gz` | Ubuntu 24.04 ARM64，无需管理员权限，自带 Python。适合已有 GTK 和 WebKitGTK 的桌面 |
+| `dockshelf-linux-arm64.tar.gz` 或 `dockshelf-linux-amd64.tar.gz` | Ubuntu 24.04，无需管理员权限，自带 Python。适合已有 GTK 和 WebKitGTK 的桌面 |
+| `DockShelf-windows-amd64.exe` 或 `DockShelf-windows-arm64.exe` | Windows 当前用户安装，需要 WebView2 和 .NET Framework |
+| `DockShelf-macos-amd64.dmg` 或 `DockShelf-macos-arm64.dmg` | macOS Intel 或 Apple Silicon，将 DockShelf 拖入“应用程序” |
 
-在安装包所在目录打开终端，安装内置 Python 的版本。
+Windows 和 macOS 目前提供内部测试构建，尚待真机验证。两者都自带 Python。Windows 未配置代码签名，macOS 未配置 Developer ID 签名和公证。
+
+以下以 Ubuntu 24.04 ARM64 为例。在安装包所在目录打开终端，安装内置 Python 的版本。
 
 ```bash
 sudo apt install ./dockshelf_arm64.deb
@@ -42,7 +50,7 @@ cd dockshelf-linux-arm64
 - 按 `Ctrl+K` 或 `Ctrl+F` 搜索名称、标签、镜像 ID 或平台架构。例如输入 `redis arm64` 可筛选名称匹配且包含 ARM64 平台的镜像。多个搜索词用空格分开，`Esc` 清空。单击列名排序，`Ctrl+R` 刷新。macOS 使用 Command 键。
 - 表格按镜像引用显示。同一镜像可能有多个标签。顶部数量和总大小按完整 ID 去重，大小按 Docker 列表估算，共享层可能重复计入。单击镜像 ID 旁的按钮复制完整 ID。
 - “平台 / 架构”列显示镜像的操作系统、CPU 架构和可选变体，例如 `linux/amd64`、`linux/arm64`、`linux/arm/v7`。单击表头可以排序。无法读取平台信息时显示“未知”，不会用当前电脑的架构代替。
-- 在支持多平台清单的本机 Docker Unix 套接字上，镜仓只读查询本地可用的平台，每个平台单独显示一行。其余情况（包括 Windows 命名管道）使用 [docker image inspect](https://docs.docker.com/reference/cli/docker/image/inspect/) 返回的默认平台。查询不会访问远程镜像仓库。
+- 镜仓通过本机 Docker Unix 套接字或 Windows 命名管道只读查询本地可用的平台。Windows 通过 Docker CLI 转发请求。多平台清单不可用时使用 [docker image inspect](https://docs.docker.com/reference/cli/docker/image/inspect/) 返回的默认平台。查询不会访问远程镜像仓库。
 - 搜索框下方的“智能分组”会根据本机镜像名称自动生成分组。带项目路径的镜像按项目归组，例如 `seres-two/quality-statistics-job` 属于 `seres-two`。常见无项目路径的镜像会按内置名称表归到数据库、缓存、开发环境等类别，其他镜像按共同前缀或名称归组。用途分类仅作筛选参考。整个过程都在本机完成，不更改 Docker 标签。
 - 点击分组栏左侧的下拉框可切换到“名称前缀”“仓库地址”“镜像名称”或“平台架构”。名称前缀取同一项目内镜像名中第一个短横线、点或下划线前的字段，例如 `seres-two/quality-job` 和 `seres-two/quality-api` 归入 `seres-two/quality…`。仓库地址保留端口，未指定地址时按 `docker.io` 归类。按镜像名称分组时会合并显示同名镜像的各个标签。
 - 按“平台架构”分组时，多平台镜像会出现在对应的每个分组里，在“全部”中每个镜像引用只显示一次。筛选平台只影响列表，导出和删除仍按完整镜像引用操作。
@@ -58,7 +66,7 @@ cd dockshelf-linux-arm64
 - 默认覆盖已有同名文件，预览中会标注“将覆盖”。仅在新归档成功写完后替换旧文件，需留出相应空间。可在设置中改为自动编号，重名时依次添加 ` (1)`、` (2)`。同批重名、目标为目录或符号链接时也会自动编号。导出后可用 `docker image load -i quality-statistics-job.tar` 恢复。
 - 删除前列出镜像引用，按标签逐项执行 `docker image rm`，无标签时按 ID 或摘要引用处理。不强制删除，遇到占用等冲突会报告失败项。
 - “清理悬空镜像”在确认后执行 [docker image prune -f](https://docs.docker.com/reference/cli/docker/image/prune/)，范围为本地 Docker 的所有可清理悬空镜像，不受搜索条件影响。Docker 决定最终清理范围并报告释放的空间。没有悬空镜像时该按钮禁用。
-- Linux 导出设置保存在 `~/.config/dockshelf/settings.json`，窗口状态单独保存在同目录的 `window.json`，支持 `XDG_CONFIG_HOME`。
+- Linux 导出设置保存在 `~/.config/dockshelf/settings.json`，窗口状态单独保存在同目录的 `window.json`，支持 `XDG_CONFIG_HOME`。Windows 配置目录为 `%APPDATA%\dockshelf`，macOS 为 `~/Library/Application Support/dockshelf`。
 
 ## 远程仓库
 
@@ -71,13 +79,13 @@ cd dockshelf-linux-arm64
 | Docker Hub | 选择 Docker Hub 类型，填写 `library/nginx` 或 `myteam/app` 等路径。公开仓库可匿名访问。需要登录时填写用户名和个人访问令牌 |
 
 - 仓库地址默认使用 HTTPS，每个仓库可以独立设置证书验证方式。HTTP 仅限匿名测试使用。登录支持用户名加密码或令牌，支持 Basic 和同源 Bearer 认证，Docker Hub 另支持官方认证域名。自定义跨域登录、网页登录和云厂商专用鉴权暂未适配。
-- 默认仅本次会话使用密码或令牌。Linux 可勾选使用系统密钥环记住密码，需要 Secret Service 和 `gir1.2-secret-1`。仓库配置与导出设置分开保存在同目录的 `registries.json`，不包含密码或令牌。
+- 默认仅本次会话使用密码或令牌。勾选记住密码后，Windows 使用凭据管理器，macOS 使用钥匙串，Linux 使用 Secret Service（需要 `gir1.2-secret-1`）。仓库配置与导出设置分开保存在同目录的 `registries.json`，不包含密码或令牌。
 - 新连接默认只读。上传 TAR、从本机推送和作为复制目标都需要勾选“允许写入”，并具备仓库授予的读取和推送权限。填写项目后，写入范围限定在该项目内。程序不提供远程删除或垃圾回收。
 - 镜像详情每批读取最多 36 个标签。点击“加载更多”继续，或用“查找远程标签”匹配镜像路径或标签。上方搜索框、分组、旧版标记和统计仅针对已加载项。标签顺序来自仓库，第一批不保证包含全部新标签。部分标签读取失败时可点击“查看异常”。
 - 创建时间来自镜像配置或清单中的创建时间注解。多平台镜像取各平台中最晚的已知时间，平台时间不全时显示未知。推送时间单独显示，取决于仓库接口。创建时间未知的标签不参与旧版比较。镜像层大小是各平台层及配置大小的合计。
 - 本地状态根据相同镜像引用的清单摘要、配置摘要和本地平台计算。本机 Docker 不可用时显示“无法对比”。点击状态查看完整摘要和支持的平台，旁边按钮可复制清单摘要。摘要信息不足时使用“待核对”。
 - 远程“导入”从本地选择一个或多个 Docker save 归档。可修改每项的目标路径和标签，检查目标后逐项确认。重名默认跳过。若确认后远端标签已变更，镜仓会在提交清单前再次检查并停止该项。仓库接口不保证检查和写入之间的原子性。
-- 远程“导出”可为每项选择一个平台并直接生成 Docker TAR，沿用本地导出命名、覆盖和编号设置。远程“拉取”会把选定平台的归档载入本机 Docker，覆盖已有本地标签前同样需要确认。默认尝试选择与电脑平台匹配的版本，否则选用列表中的首个平台。
+- 远程“导出”可为每项选择一个平台并直接生成 Docker TAR，沿用本地导出命名、覆盖和编号设置。远程“拉取”会把选定平台的归档载入本机 Docker，覆盖已有本地标签前同样需要确认。设置中可指定默认平台。按平台分组时优先使用所选分组。自动选择或目标平台不可用时，依次尝试 Docker 引擎平台、本机 CPU 对应的 Linux 平台和列表中的首个平台。传输前还可逐项调整。
 - 本地“推送”先生成临时归档再上传，不需要给本地镜像重新打标签。多平台本地归档有多个候选时，请先导出 TAR，再通过远程“导入”选择具体条目。远程“复制”保留原始清单和全部平台，可在不同仓库间传输，也可改为同一仓库的其他标签。
 - 远程浏览、TAR 直接导入导出、跨仓库复制无需运行本地 Docker。只在本机临时目录或导出目录暂存传输所需数据，请预留足够空间。导入和导出支持 SHA-256 的 Docker V2 / OCI 镜像、普通或 gzip 镜像层和带 `manifest.json` 的 Docker save 归档。纯 OCI 布局归档和 zstd 层暂不支持直接转换。TAR 导入会重新压缩镜像层，清单摘要可能变化。需要保持原始摘要时使用跨仓库复制。
 
@@ -104,21 +112,7 @@ python3 -m unittest
 python3 packaging/build_linux.py
 ```
 
-在 Ubuntu 24.04 的目标架构上打包内置 Python 的版本。请在能访问系统 python3-gi 的环境内执行。
-
-```bash
-python3 -m venv --system-site-packages .venv
-.venv/bin/python -m pip install "pyinstaller>=6.12,<7"
-.venv/bin/python packaging/build_linux.py --native
-```
-
-Windows 和 macOS 提供 [pywebview](https://pywebview.flowrl.com/api/) 入口和原生构建脚本，尚未进行真机验证。在相应系统、架构的 Python 3.12 环境执行以下命令。Windows 需要 WebView2 运行时，macOS 使用系统 WebKit。生成物在 `build/系统-架构/` 下，分别为 exe 或 app，尚未签名。
-
-```bash
-python -m pip install "pywebview>=6,<7" "pyinstaller>=6.12,<7"
-python main.py
-python packaging/freeze.py
-```
+完整安装包使用原生 Python 3.12。在目标系统执行 `python3 packaging/build.py`（Windows 使用 `python -X utf8 packaging/build.py`），脚本自动识别平台并在临时环境中安装构建依赖。各系统工具要求和测试命令见 [CNB 构建说明](docs/CNB.md)。从源码运行 Windows 或 macOS 版时，先在虚拟环境使用 `python -m pip install -r packaging/requirements-build.txt` 安装依赖，再运行 `python main.py`。
 
 ## 额外验证
 

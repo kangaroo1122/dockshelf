@@ -317,3 +317,5 @@ progress::-webkit-progress-value { background:var(--primary); border-radius:6px 
  #modal:has(.certificate-options) .checks,.tls-row { margin-top:8px }
  .profile-grid input,.profile-grid select,.tls-row select,.tls-row button { height:31px; padding-block:3px; margin-top:2px }
 }
+
+#defaultPlatform { width:100%; appearance:auto; -webkit-appearance:menulist; padding-inline:10px }

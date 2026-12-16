@@ -1,6 +1,7 @@
 """Local Docker adapter. No shell, HTTP server, or arbitrary command bridge."""
 
 import http.client
+import io
 import json
 import os
 import re
@@ -133,8 +134,30 @@ def platform_name(system, architecture, variant=None):
     return "/".join(parts)
 
 
+class _PipeReply:
+    def __init__(self, data):
+        self.data = data
+
+    def makefile(self, mode):
+        return io.BytesIO(self.data)
+
+
+def pipe_manifests(host):
+    """Let the Docker CLI open its local named pipe, with a bounded wait."""
+    query = (b"GET /v1.48/images/json?manifests=true HTTP/1.1\r\n"
+             b"Host: localhost\r\nConnection: close\r\n\r\n")
+    reply = subprocess.run([docker_path(), "--host", host, "system", "dial-stdio"],
+                           input=query, capture_output=True, timeout=5,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    with http.client.HTTPResponse(_PipeReply(reply.stdout)) as response:
+        response.begin()
+        return manifest_platforms(json.load(response)) if response.status == 200 else {}
+
+
 def local_manifests(host):
-    """Get multi-platform summaries in one read on engines with a Unix socket."""
+    """Read platform summaries from the selected local endpoint only."""
+    if sys.platform == "win32" and host.startswith("npipe:////./pipe/"):
+        return pipe_manifests(host)
     if not host.startswith("unix://"):
         return {}
     # Docker CLI's formatted 'image ls' omits manifest details. Stay on the
@@ -203,6 +226,15 @@ class Docker:
     def run(self, *args, timeout=30, allow_partial=False):
         return execute("--host", self.host, "image", *args, timeout=timeout, allow_partial=allow_partial)
 
+    def server_platform(self):
+        try:
+            value = execute("--host", self.host, "version", "--format",
+                            "{{.Server.Os}}/{{.Server.Arch}}", timeout=5)
+            parts = value.strip().lower().split("/")
+            return platform_name(*parts) if len(parts) == 2 else ""
+        except (OSError, UserError):
+            return ""
+
     def images(self):
         # Recent Docker releases omit dangling images from the default list.
         images = {}
@@ -220,7 +252,7 @@ class Docker:
             return {}
         try:
             result = local_manifests(self.host)
-        except (OSError, http.client.HTTPException, ValueError, TypeError):
+        except (OSError, http.client.HTTPException, ValueError, TypeError, subprocess.TimeoutExpired, UserError):
             result = {}
         missing = [key for key in ids if key not in result]
         for start in range(0, len(missing), 64):

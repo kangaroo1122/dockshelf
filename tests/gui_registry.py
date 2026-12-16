@@ -13,6 +13,7 @@ def scenario(stack, work, chooser):
     Service().handle("saveRegistry", two)
     files = [sample(work/"quality.tar"),sample(work/"older.tar","demo/quality-job:old","amd64","06")]
     chooser.get_filenames.return_value = [str(p) for p in files]
+    Docker.server_platform = lambda d: "linux/arm64"
     Docker.load = lambda d,path: [archive_images(path)[0]["ref"]]
     Docker.save = lambda d,item,path: sample(path,item.ref)
     return [

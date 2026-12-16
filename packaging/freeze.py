@@ -27,9 +27,12 @@ if linux:
         "--hidden-import", "pydoc", "--hidden-import", "logging", "--hidden-import", "contextlib",
     ]
 else:
-    flags += ["--collect-all", "webview"]
+    flags += ["--collect-all", "webview", "--icon", str(root / "packaging/logo.png"),
+              "--copy-metadata", "keyring"]
     if sys.platform == "win32":
-        flags += ["--onefile"]
+        flags += ["--hidden-import", "keyring.backends.Windows",
+                  "--collect-submodules", "win32ctypes", "--collect-all", "pythonnet"]
     else:
-        flags += ["--osx-bundle-identifier", "io.dockshelf.Dockshelf"]
+        flags += ["--osx-bundle-identifier", "io.dockshelf.Dockshelf",
+                  "--target-arch", platform.machine(), "--hidden-import", "keyring.backends.macOS"]
 run(flags + [str(root / "main.py")])

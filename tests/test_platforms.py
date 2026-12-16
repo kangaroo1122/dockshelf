@@ -72,8 +72,9 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(self.docker.platforms([ONE]), manifests.return_value)
         cli.assert_not_called()
 
+    @patch("dockshelf.engine.local_manifests",return_value={})
     @patch("dockshelf.engine.execute", return_value="")
-    def test_named_pipe_uses_cli_in_batches(self, cli):
+    def test_named_pipe_uses_cli_in_batches(self, cli, manifests):
         docker = Docker("npipe:////./pipe/docker_engine", "test")
         images = [SimpleNamespace(id=f"sha256:{i:064x}") for i in range(130)]
         self.assertEqual(docker.platforms(images), {})

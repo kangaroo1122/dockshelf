@@ -18,7 +18,18 @@ BATCH = 36
 
 def native_platform():
     arch = machine.machine().lower()
-    return machine.system().lower() + "/" + {"aarch64":"arm64","x86_64":"amd64"}.get(arch, arch)
+    # Docker Desktop often runs Linux containers even on Windows and macOS.
+    return "linux/" + {"aarch64":"arm64","x86_64":"amd64"}.get(arch, arch)
+
+
+def preferred_platform(choices, engine):
+    for candidate in (engine, native_platform()):
+        if candidate in choices:
+            return candidate
+        for name in choices:
+            if name.split("/")[:2] == candidate.split("/")[:2]:
+                return name
+    return choices[0]
 
 
 def description(client, job):
@@ -209,11 +220,13 @@ class Remote:
             raise UserError("已停止加载。")
         if self.errors and not self.items and not self.pending and not self.unread:
             raise UserError(self.errors[0])
-        local, platforms = None, {}
+        local, platforms, engine = None, {}, ""
         try:
             docker, local = local_snapshot()
             matches = [local[canonical(i.ref)] for i in self.items.values() if canonical(i.ref) in local]
             platforms = docker.platforms(matches)
+            if any(len(v[0])>1 for v in self.metadata.values()):
+                engine = docker.server_platform()
         except (UserError, OSError, ValueError):
             pass  # Reading the registry remains available when Docker is stopped.
         groups = group_labels(self.items.values())
@@ -231,7 +244,7 @@ class Remote:
                             variant["config"] = doc["config"]["digest"]
                         except (UserError, KeyError):
                             pass
-            preferred = next((p for p in choices if p.split("/")[:2] == native_platform().split("/")[:2]), choices[0])
+            preferred = preferred_platform(choices, engine)
             row = dict(image.public(), platforms=choices, preferred=preferred,
                        groups=groups[image.repo], status=compare(image, variants, local, platforms),
                        pushed=datetime.fromtimestamp(pushed).strftime("%Y-%m-%d %H:%M:%S") if pushed else "")

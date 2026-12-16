@@ -64,22 +64,30 @@ def directory(value):
     return path
 
 
-def preferences(folder, mode):
+DEFAULT_PLATFORMS = ("", "linux/amd64", "linux/arm64", "linux/arm/v7", "windows/amd64", "windows/arm64")
+
+
+def preferences(folder, mode, platform=""):
     if mode not in ("overwrite", "number"):
         raise UserError("请选择重名处理方式。")
-    return {"folder": str(directory(folder)), "mode": mode}
+    if platform not in DEFAULT_PLATFORMS:
+        raise UserError("请选择有效的默认平台。")
+    data = {"folder": str(directory(folder)), "mode": mode}
+    if platform:
+        data["platform"] = platform
+    return data
 
 
 def read_settings():
     try:
         saved = json.loads(settings_path().read_text(encoding="utf-8"))
-        return preferences(saved["folder"], saved["mode"])
+        return preferences(saved["folder"], saved["mode"], saved.get("platform",""))
     except (OSError, KeyError, ValueError, TypeError, UserError, RuntimeError):
         return {"folder": str(Path.home()), "mode": "overwrite"}
 
 
-def write_settings(folder, mode):
-    data = preferences(folder, mode)
+def write_settings(folder, mode, platform=""):
+    data = preferences(folder, mode, platform)
     _write_json(settings_path(), data)
     return data
 

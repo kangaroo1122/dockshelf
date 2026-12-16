@@ -10,7 +10,7 @@ from . import VERSION
 from .remote import Remote
 from .engine import Docker, UserError, older_tags
 from .groups import group_labels
-from .storage import (archive_identity, archive_tags, directory, export_plan, read_settings,
+from .storage import (DEFAULT_PLATFORMS, archive_identity, archive_tags, directory, export_plan, read_settings,
                       save_archive, write_settings)
 
 
@@ -125,9 +125,9 @@ class Service:
 
     def handle(self, action, data, progress=lambda value: None):
         if action == "settings":
-            return {"prefs": read_settings(), "home": str(Path.home()), "version": VERSION}
+            return {"prefs": read_settings(), "home": str(Path.home()), "version": VERSION, "platforms": DEFAULT_PLATFORMS}
         if action == "saveSettings":
-            return write_settings(data["folder"], data["mode"])
+            return write_settings(data["folder"], data["mode"], data.get("platform",""))
         if action == "openFolder" and self.last_folder:
             return show_folder(self.last_folder)
         if action in ("registries", "saveRegistry", "testRegistry", "forgetRegistry",

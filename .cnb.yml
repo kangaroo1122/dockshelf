@@ -1,0 +1,75 @@
+# Each pipeline runs on the matching CPU. Self-hosted jobs require an explicit click.
+main:
+  push:
+    - runner:
+        tags: cnb:arch:amd64
+        cpus: 4
+      docker:
+        image: ubuntu:24.04
+      stages:
+        - name: Linux AMD64 安装依赖
+          script: bash packaging/cnb_linux.sh
+        - name: Linux AMD64 测试与打包
+          script: python3 packaging/build.py linux-amd64
+        - name: Linux AMD64 发布到 OCI
+          script: python3 packaging/publish_cnb.py linux-amd64
+    - runner:
+        tags: cnb:arch:arm64:v8
+        cpus: 4
+      docker:
+        image: ubuntu:24.04
+      stages:
+        - name: Linux ARM64 安装依赖
+          script: bash packaging/cnb_linux.sh
+        - name: Linux ARM64 测试与打包
+          script: python3 packaging/build.py linux-arm64
+        - name: Linux ARM64 发布到 OCI
+          script: python3 packaging/publish_cnb.py linux-arm64
+  web_trigger_windows_amd64:
+    - runner:
+        namespace: group
+        tags: [windows, amd64]
+      stages:
+        - name: Windows AMD64 测试与打包
+          script: |
+            python -X utf8 packaging/build.py windows-amd64
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        - name: Windows AMD64 发布到 OCI
+          script: |
+            python -X utf8 packaging/publish_cnb.py windows-amd64
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  web_trigger_windows_arm64:
+    - runner:
+        namespace: group
+        tags: [windows, arm64]
+      stages:
+        - name: Windows ARM64 测试与打包
+          script: |
+            python -X utf8 packaging/build.py windows-arm64
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        - name: Windows ARM64 发布到 OCI
+          script: |
+            python -X utf8 packaging/publish_cnb.py windows-arm64
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  web_trigger_macos_amd64:
+    - runner:
+        namespace: group
+        tags: [mac, amd64]
+      stages:
+        - name: macOS AMD64 测试与打包
+          script: |
+            python3.12 packaging/build.py macos-amd64
+        - name: macOS AMD64 发布到 OCI
+          script: |
+            python3.12 packaging/publish_cnb.py macos-amd64
+  web_trigger_macos_arm64:
+    - runner:
+        namespace: group
+        tags: [mac, arm64]
+      stages:
+        - name: macOS ARM64 测试与打包
+          script: |
+            python3.12 packaging/build.py macos-arm64
+        - name: macOS ARM64 发布到 OCI
+          script: |
+            python3.12 packaging/publish_cnb.py macos-arm64

@@ -91,7 +91,8 @@ function platformSelect(item, i) {
   select.className = 'choose-platform'
   select.id = 'platform'+i
   select.setAttribute('aria-label','选择 '+nameOf(item)+' 的平台')
-  const preferred = $('groupMode').value==='platform' && selectedGroup ? selectedGroup : item.preferred
+  const configured = prefs.platform && item.platforms.find(p=>p===prefs.platform || p.startsWith(prefs.platform+'/'))
+  const preferred = $('groupMode').value==='platform' && selectedGroup ? selectedGroup : configured || item.preferred
   for(const name of item.platforms) select.add(new Option(name,name,name===preferred,name===preferred))
   return select.outerHTML
 }
@@ -133,7 +134,7 @@ function editProfile(cfg={}) {
     '<div id="caInfo" class="hint" hidden></div>'+
     '<label id="riskWarning" class="notice" hidden><input type="checkbox" id="acceptRisk">'+
     '<span>我了解跳过验证后无法确认服务器身份，密码、令牌和镜像可能被截获或篡改。仅用于临时测试。</span></label></div>'+
-    '<div class="checks"><label><input id="remember" type="checkbox">使用系统密钥环记住密码</label>'+
+    '<div class="checks"><label><input id="remember" type="checkbox">使用系统凭据存储记住密码</label>'+
     '<label><input id="writable" type="checkbox">允许写入</label></div>'+
     '<p class="hint" id="httpHint" hidden>HTTP 仅支持匿名测试，登录请使用 HTTPS。</p>'+
     '<div class="checks"><button id="testRegistry" class="link">测试连接</button><span class="hint" id="testResult"></span>'+

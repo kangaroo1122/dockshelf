@@ -60,7 +60,12 @@ class SettingsAndArchives(unittest.TestCase):
     def test_bad_destination_and_symlinks(self):
         target = self.folder / "secret"
         target.write_bytes(b"keep")
-        (self.folder / "quality-statistics-job.tar").symlink_to(target)
+        try:
+            (self.folder / "quality-statistics-job.tar").symlink_to(target)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows runner lacks symlink privilege")
+            raise
         entry = export_plan([ONE], self.folder, "overwrite")[0]
         self.assertFalse(entry["replace"])
         self.assertTrue(entry["numbered"])

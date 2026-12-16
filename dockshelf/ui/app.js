@@ -472,12 +472,17 @@ $('settings').onclick = () => {
     <label class="title">文件重名时</label>
     <label class="option"><input name="mode" type="radio" value="overwrite"><span>覆盖原文件<small>导出成功后替换同名文件，例如 nginx.tar。</small></span></label>
     <label class="option"><input name="mode" type="radio" value="number"><span>自动编号<small>保留原文件，依次保存为 nginx (1).tar、nginx (2).tar。</small></span></label>
+    <label class="title" for="defaultPlatform">远程拉取与导出的默认平台</label>
+    <select id="defaultPlatform"></select>
+    <p class="hint">自动选择时优先匹配 Docker 引擎。每次传输前可单独调整。</p>
     <p class="hint">镜仓 DockShelf · v${escapeText(version)}</p>`, '保存设置', async () => {
-      prefs = await call('saveSettings',{folder:$('folder').value, mode:document.querySelector('input[name=mode]:checked').value})
+      prefs = await call('saveSettings',{folder:$('folder').value, platform:$('defaultPlatform').value, mode:document.querySelector('input[name=mode]:checked').value})
       modal.close()
       toast('设置已保存')
     })
   document.querySelector('input[value="'+prefs.mode+'"]').checked = true
+  for(const platform of defaultPlatforms) $('defaultPlatform').add(new Option(platform || '自动选择',platform))
+  $('defaultPlatform').value=prefs.platform || ''
   $('default').onclick = () => { $('folder').value = home }
   bindBrowse()
 }
@@ -625,11 +630,13 @@ async function run(action, data) {
     open?'打开目录':'完成',open?async () => { await call('openFolder'); modal.close() } : null)
   $('cancel').textContent = '完成'
 }
+let defaultPlatforms = []
 async function start() {
   try {
     if(navigator.platform.includes('Mac')) document.querySelector('kbd').textContent = '⌘ K'
     const saved = await call('settings')
     prefs = saved.prefs
+    defaultPlatforms = saved.platforms
     home = saved.home
     version = saved.version
     populateProfiles(await call("registries"),"")

@@ -1,5 +1,7 @@
 """Registry profiles contain no passwords. A session can also use Secret Service."""
+import hashlib
 import json
+import sys
 import re
 import uuid
 from urllib.parse import urlsplit
@@ -78,8 +80,30 @@ def profile(fields):
                 user=user, writable=fields.get("writable") is True, remember=bool(user and fields.get("remember")))
 
 
+def desktop_vault():
+    if sys.platform == "win32":
+        from keyring.backends.Windows import WinVaultKeyring
+        return WinVaultKeyring()
+    from keyring.backends.macOS import Keyring
+    return Keyring()
+
+
 def secret(action, cfg, password=None):
     try:
+        if sys.platform in ("win32", "darwin"):
+            backend = desktop_vault()
+            # Use a distinct target even when only the server or username changes.
+            scope = json.dumps([cfg[k] for k in ("id", "url", "user")]).encode()
+            target = "DockShelf/" + hashlib.sha256(scope).hexdigest()
+            if action == "store":
+                return backend.set_password(target, cfg["user"], password)
+            saved = backend.get_password(target, cfg["user"])
+            if action == "lookup":
+                return saved
+            if saved is not None:
+                backend.delete_password(target, cfg["user"])
+            return True
+
         import gi
         gi.require_version("Secret", "1")
         from gi.repository import Secret
@@ -94,7 +118,7 @@ def secret(action, cfg, password=None):
                                           "镜仓 · " + cfg["name"], password, None):
             raise ValueError
     except Exception:
-        raise UserError("无法访问系统密钥环，请解锁密钥环，或取消记住密码后重新输入。") from None
+        raise UserError("无法访问系统凭据存储，请解锁后重试，或取消记住密码后重新输入。") from None
 
 
 CERT_FIELDS = ("caPem", "caName", "caFingerprint", "caCount")

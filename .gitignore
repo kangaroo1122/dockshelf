@@ -3,3 +3,16 @@ __pycache__/
 .venv/
 build/
 dist/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.p12
+*.tar
+*.tar.gz
+/docs/*.png

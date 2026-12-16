@@ -1,0 +1,6 @@
+pyinstaller==6.22.3
+pywebview==6.2.1 ; sys_platform == "win32" or sys_platform == "darwin"
+keyring==25.7.0 ; sys_platform == "win32" or sys_platform == "darwin"
+Pillow>=10,<13 ; sys_platform == "win32" or sys_platform == "darwin"
+pythonnet==3.2.1 ; sys_platform == "win32"
+PyYAML>=6,<7

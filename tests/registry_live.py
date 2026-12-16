@@ -20,8 +20,12 @@ from dockshelf.transfer import add_bytes, archive_images
 def certificate(root, name="registry"):
     cert = root/(name+".crt")
     key = root/(name+".key")
+    config = root/(name+".cnf")
+    config.write_text("[req]\ndistinguished_name = dn\nx509_extensions = ext\n"
+                      "[dn]\nCN = localhost\n[ext]\nsubjectAltName = IP:127.0.0.1\n"
+                      "basicConstraints = critical,CA:TRUE\n", encoding="ascii")
     subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-subj","/CN=localhost",
-                    "-addext","subjectAltName=IP:127.0.0.1","-days","1","-keyout",str(key),"-out",str(cert)],
+                    "-config",str(config),"-days","1","-keyout",str(key),"-out",str(cert)],
                    check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     return cert,key
 
@@ -145,6 +149,7 @@ def exercise(root, first, second):
                   "demo/quality-job:stable",100,10000,False)
     with patch.object(Docker,"current",return_value=docker), patch.object(Docker,"images",return_value={local.key:local}), \
          patch.object(Docker,"load",lambda d,path: loaded.extend(archive_images(path))), \
+         patch.object(Docker,"server_platform",return_value="linux/arm64"), \
          patch.object(Docker,"platforms",return_value={local.id:["linux/arm64"]}), \
          patch.object(Docker,"save",lambda d,i,path: sample(path)):
         prepare(service,"pull",None,[("ignored","stable")],items=[stable["key"]])
@@ -167,7 +172,7 @@ def exercise(root, first, second):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, XDG_CONFIG_HOME=work), \
+    with tempfile.TemporaryDirectory() as work, patch("dockshelf.connections.settings_path", return_value=Path(work)/"settings.json"), \
          patch.object(Docker,"current",side_effect=UserError("offline")), \
          registry(Path(work),"one") as a, registry(Path(work),"two") as b:
         exercise(Path(work),a,b)

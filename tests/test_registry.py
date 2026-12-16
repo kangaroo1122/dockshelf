@@ -20,7 +20,7 @@ class Profiles(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        env = patch.dict(os.environ,XDG_CONFIG_HOME=tmp.name)
+        env = patch("dockshelf.connections.settings_path",return_value=Path(tmp.name)/"settings.json")
         env.start()
         self.addCleanup(env.stop)
         self.fields = dict(name="Test",url="registry.example.org:5443",user="tester",password="dummy-secret")

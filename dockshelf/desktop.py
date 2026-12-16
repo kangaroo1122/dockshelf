@@ -161,6 +161,27 @@ def linux(application_id="io.dockshelf.Dockshelf"):
     return application.run([sys.argv[0]])
 
 
+def native_window_mode(native, previous):
+    """Read the final native state after resize/fullscreen events settle."""
+    if native is None:
+        return previous
+    if sys.platform == "darwin":
+        # NSWindowStyleMaskFullScreen. Native traffic-light actions bypass the JS button.
+        if int(native.styleMask()) & (1 << 14):
+            return "fullscreen"
+        if native.isMiniaturized():
+            return previous
+        return "maximized" if native.isZoomed() else "normal"
+    if getattr(native, "is_fullscreen", False):
+        return "fullscreen"
+    state = str(getattr(native, "WindowState", ""))
+    if state == "Maximized":
+        return "maximized"
+    if state == "Normal":
+        return "normal"
+    return previous
+
+
 def portable():
     import webview
 
@@ -201,15 +222,15 @@ def portable():
 
     def resized(width, height):
         nonlocal normal_size
-        if mode == "normal" and width >= MIN_SIZE[0] and height >= MIN_SIZE[1]:
+        if (mode == "normal" and native_window_mode(window.native, mode) == "normal"
+                and width >= MIN_SIZE[0] and height >= MIN_SIZE[1]):
             normal_size = (int(width), int(height))
 
     def closing():
         if service.lock.locked():
             window.evaluate_js("window.waitForTask()")
             return False
-        fullscreen = getattr(window.native, "is_fullscreen", mode == "fullscreen")
-        write_window_state("fullscreen" if fullscreen else mode, normal_size)
+        write_window_state(native_window_mode(window.native, mode), normal_size)
         return True
 
     window = webview.create_window(TITLE, html=page(), js_api=Api(), width=normal_size[0],

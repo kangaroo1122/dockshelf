@@ -20,7 +20,7 @@ class Modes(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        env = patch.dict(os.environ,XDG_CONFIG_HOME=tmp.name)
+        env = patch("dockshelf.connections.settings_path",return_value=Path(tmp.name)/"settings.json")
         env.start()
         self.addCleanup(env.stop)
         self.fields = dict(name="local", url="https://registry.example.net")
