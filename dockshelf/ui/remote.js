@@ -5,7 +5,11 @@ const isRemote = () => !!$('source').value
 const selectedItems = () => filtered.filter(item=>chosen.has(item.key))
 const verbs = {pull:'拉取',push:'推送',copy:'复制',import:'导入'}
 
-function tlsLabel(cfg) {
+const isHttp = url => /^http:\/\//i.test(url?.trim())
+const unsafeConnection = cfg => isHttp(cfg?.url) || cfg?.tls==='insecure'
+
+function connectionLabel(cfg) {
+  if(isHttp(cfg?.url)) return 'HTTP 未加密'
   return cfg?.tls==='insecure' ? '未验证证书' : cfg?.tls==='custom' ? '指定 CA' : ''
 }
 function populateProfiles(entries, selected) {
@@ -19,8 +23,8 @@ function changeSource() {
   $('source').title = remote ? cfg.url : '本地 Docker'
   $('scopeTitle').textContent = remote ? cfg.name : '本地镜像'
   $('scopeBadge').hidden = !remote
-  $('scopeBadge').textContent = ['远程',cfg?.writable?'可写':'只读',tlsLabel(cfg)].filter(Boolean).join(' · ')
-  $('scopeBadge').classList.toggle('unsafe',cfg?.tls==='insecure')
+  $('scopeBadge').textContent = ['远程',cfg?.writable?'可写':'只读',connectionLabel(cfg)].filter(Boolean).join(' · ')
+  $('scopeBadge').classList.toggle('unsafe',unsafeConnection(cfg))
   $('thirdMetric').textContent = remote ? '已同步标签' : '悬空镜像'
   $('sizeLabel').textContent = remote ? '镜像层大小' : '镜像总大小'
   $('sizeLabel').closest('div').title = remote ? '按摘要去重后，各平台镜像层的大小之和，共享层可能重复计入' : '按镜像 ID 去重，共享层可能重复计入'
@@ -100,7 +104,7 @@ function platformSelect(item, i) {
 function manage() {
   const html = profiles.length ? profiles.map((cfg,i)=>
     '<div class="profile"><div><strong>'+escapeText(cfg.name)+'</strong><span class="pill">'+(cfg.writable?'可写':'只读')+
-    '</span>'+(tlsLabel(cfg)?'<span class="pill '+(cfg.tls==='insecure'?'unsafe':'')+'">'+tlsLabel(cfg)+'</span>':'')+
+    '</span>'+(connectionLabel(cfg)?'<span class="pill '+(unsafeConnection(cfg)?'unsafe':'')+'">'+connectionLabel(cfg)+'</span>':'')+
     '<p class="hint">'+escapeText(cfg.url+(cfg.project?'/'+cfg.project:''))+'</p></div>'+
     '<button class="link" data-edit="'+i+'">编辑</button><button data-open="'+i+'">打开</button></div>').join('') :
     '<div class="intro">'+icon('cloud')+'<h3>连接你的第一个镜像仓库</h3><p class="hint">支持 Harbor、Docker Hub 和 Registry V2。<br>可直接导入或导出 TAR，无需启动本地 Docker。</p></div>'
@@ -133,16 +137,19 @@ function editProfile(cfg={}) {
     '<button id="pickCA" hidden>选择证书</button></div>'+
     '<div id="caInfo" class="hint" hidden></div>'+
     '<label id="riskWarning" class="notice" hidden><input type="checkbox" id="acceptRisk">'+
-    '<span>我了解跳过验证后无法确认服务器身份，密码、令牌和镜像可能被截获或篡改。仅用于临时测试。</span></label></div>'+
+    '<span>我了解跳过验证后无法确认服务器身份，密码、令牌和镜像可能被截获或篡改。仅用于临时测试。</span></label>'+
+    '<p class="notice" id="httpHint" hidden>HTTP 未加密，镜像内容可能被截获或篡改。</p>'+
+    '<label id="httpWarning" class="notice" hidden><input type="checkbox" id="acceptHttpRisk">'+
+    '<span>HTTP 未加密，账号、密码或令牌可能被截获，镜像可能被篡改。我了解风险，允许通过 HTTP 登录此仓库。</span></label></div>'+
     '<div class="checks"><label><input id="remember" type="checkbox">使用系统凭据存储记住密码</label>'+
     '<label><input id="writable" type="checkbox">允许写入</label></div>'+
-    '<p class="hint" id="httpHint" hidden>HTTP 仅支持匿名测试，登录请使用 HTTPS。</p>'+
     '<div class="checks"><button id="testRegistry" class="link">测试连接</button><span class="hint" id="testResult"></span>'+
     (cfg.id?'<button id="forget" class="link danger">移除连接</button>':'')+'</div>'
   function read() {
     const data = {id:cfg.id,writable:$('writable').checked,remember:$('remember').checked}
     for(const key of ['name','url','project','kind','paths','user','password']) data[key]=$('reg-'+key).value
-    data.tls = /^http:\/\//i.test(data.url.trim()) ? 'system' : $('reg-tls').value
+    data.tls = isHttp(data.url) ? 'system' : $('reg-tls').value
+    if(isHttp(data.url) && data.user.trim()) data.acceptHttpRisk=$('acceptHttpRisk').checked
     if(data.tls==='custom') data.caToken=cert?.caToken
     if(data.tls==='insecure') data.acceptRisk=$('acceptRisk').checked
     return data
@@ -159,10 +166,12 @@ function editProfile(cfg={}) {
   $('cancel').textContent = '返回'
   $('reg-tls').value=cfg.tls || 'system'
   function showTLS() {
-    const http = /^http:\/\//i.test($('reg-url').value.trim())
+    const http = isHttp($('reg-url').value)
+    const login = !!$('reg-user').value.trim()
     const custom = !http && $('reg-tls').value==='custom'
     $('tls-row').hidden = http
-    $('httpHint').hidden = !http
+    $('httpHint').hidden = !http || login
+    $('httpWarning').hidden = !http || !login
     $('pickCA').hidden = $('caInfo').hidden = !custom
     $('riskWarning').hidden = http || $('reg-tls').value!=='insecure'
     $('pickCA').textContent = cert ? '更换证书' : '选择证书'
@@ -177,8 +186,15 @@ function editProfile(cfg={}) {
     if(!locked) { $('testResult').textContent=''; showError() }
   }
   for(const field of $('content').querySelectorAll('input,select')) field.addEventListener('input',clearCheck)
-  $('reg-tls').onchange = $('reg-url').oninput = () => {
+  $('reg-tls').onchange = () => {
     $('acceptRisk').checked=false
+    showTLS()
+  }
+  $('reg-url').oninput = $('reg-user').oninput = () => {
+    $('acceptHttpRisk').checked=false
+    $('acceptRisk').checked=false
+    $('reg-password').value=''
+    $('reg-password').placeholder='访问令牌或密码'
     showTLS()
   }
   $('pickCA').onclick=async()=>{
@@ -197,14 +213,17 @@ function editProfile(cfg={}) {
   $('reg-kind').value = cfg.kind || 'registry'
   $('reg-kind').onchange = () => {
     const hub = $('reg-kind').value==='hub'
+    const previous = $('reg-url').value
     $('reg-url').disabled = hub
     if(hub) $('reg-url').value = 'https://registry-1.docker.io'
     else if($('reg-url').value==='https://registry-1.docker.io') $('reg-url').value = ''
+    if(previous!==$('reg-url').value) $('reg-url').oninput()
     $('acceptRisk').checked=false
     showTLS()
     $('reg-note').textContent = hub ? 'Docker Hub 请填写镜像路径，例如 library/nginx。' : '不填路径时自动列出目录。若仓库限制目录权限，请指定完整镜像路径。'
   }
   $('reg-kind').onchange()
+  $('acceptHttpRisk').checked=!!cfg.httpAuthFor
   $('remember').checked=!!cfg.remember
   $('writable').checked=!!cfg.writable
   $('testRegistry').onclick=async()=>{
@@ -285,8 +304,8 @@ async function transferDialog(kind, items) {
         $('destination').value = target
         $('destination').onchange=()=>{
           const cfg=destinations.find(c=>c.id===$('destination').value)
-          $('targetInfo').textContent=cfg.url+(cfg.tls==='insecure'?' · 未验证证书':'')+' · 可修改项目、镜像名称与标签'
-          $('targetInfo').classList.toggle('warning-text',cfg.tls==='insecure')
+          $('targetInfo').textContent=[cfg.url,connectionLabel(cfg),'可修改项目、镜像名称与标签'].filter(Boolean).join(' · ')
+          $('targetInfo').classList.toggle('warning-text',unsafeConnection(cfg))
           entries.forEach((v,i)=>{
             $('repo'+i).value = cfg.project && v.repo && !v.repo.startsWith(cfg.project+'/') ? cfg.project+'/'+v.repo.split('/').pop() : v.repo
             $('tag'+i).value = v.tag

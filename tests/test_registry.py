@@ -4,8 +4,9 @@ import os
 import tarfile
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from dockshelf.connections import Connections, profile, repository, tag_name
 from dockshelf.engine import Image, UserError
@@ -57,8 +58,83 @@ class Profiles(unittest.TestCase):
         with self.assertRaises(UserError):
             c.draft(dict(data,user="other"))
 
+    def test_http_login_requires_explicit_consent(self):
+        fields = dict(self.fields, url="http://registry.example.org:5443")
+        anonymous = profile(dict(fields, user=""))
+        self.assertEqual(Registry(anonymous).basic, "")
+        self.assertNotIn("httpAuthFor", anonymous)
+        svc = Service()
+        with patch.object(Registry, "_send") as send:
+            for action in ("testRegistry", "saveRegistry"):
+                for extra in ({}, dict(acceptRisk=True), dict(acceptHttpRisk="true"),
+                              dict(httpAuthFor=[fields["url"], fields["user"]])):
+                    with self.subTest(action=action, extra=extra), self.assertRaisesRegex(UserError, "登录风险"):
+                        svc.handle(action, dict(fields, **extra))
+            with self.assertRaisesRegex(UserError, "登录风险"):
+                Registry(dict(anonymous, user=fields["user"]), fields["password"])
+            send.assert_not_called()
+        self.assertEqual(svc.handle("registries", {}), [])
+
+    def test_http_consent_and_password_scope(self):
+        c = Connections()
+        cfg, password = c.draft(dict(self.fields, url="http://REGISTRY.example.org:5443/", acceptHttpRisk=True))
+        c.update(cfg["id"], cfg, password)
+        self.assertNotIn(password, c.path.read_text())
+        saved = Connections().get(cfg["id"])
+        self.assertEqual(saved["httpAuthFor"], ["http://registry.example.org:5443", "tester"])
+        self.assertEqual(c.draft(dict(saved, acceptHttpRisk=True))[1], password)
+        with self.assertRaisesRegex(UserError, "登录风险"):
+            c.draft(dict(saved, acceptHttpRisk=False))
+        for change in (dict(url="http://other.example.org:5443"), dict(url="http://registry.example.org:5000"),
+                       dict(user="other")):
+            changed = dict(saved, **change)
+            with self.subTest(change=change):
+                with self.assertRaisesRegex(UserError, "登录风险"):
+                    Registry(changed, password)
+                with self.assertRaisesRegex(UserError, "重新输入"):
+                    c.draft(dict(changed, acceptHttpRisk=True))
+                with self.assertRaises(UserError):
+                    c.password(changed)
+        https = dict(saved, url=self.fields["url"])
+        with self.assertRaisesRegex(UserError, "重新输入"):
+            c.draft(https)
+        self.assertNotIn("httpAuthFor", profile(https))
+
+    def test_http_token_exchange_and_blob_redirect(self):
+        base = "http://registry.example.org:5000"
+        client = Registry(profile(dict(self.fields, url=base, acceptHttpRisk=True)), self.fields["password"])
+        challenge = Mock(status=401)
+        challenge.getheader.return_value = f'Bearer realm="{base}/auth",service="registry"'
+        token = Mock(status=200)
+        token.read.return_value = b'{"token":"test-token"}'
+        redirect = Mock(status=307)
+        redirect.getheader.return_value = "https://cdn.example.org/data"
+        responses = [nullcontext(r) for r in (challenge, token, redirect, Mock(status=200))]
+        with patch.object(client, "_send", side_effect=responses) as send:
+            with client.request("/v2/demo/blobs/data", scope="repository:demo:pull"):
+                pass
+            initial, exchange, retry, external = send.call_args_list
+            self.assertTrue(initial.args[2]["Authorization"].startswith("Basic "))
+            self.assertEqual(exchange.args[2]["Authorization"], client.basic)
+            self.assertEqual(retry.args[2]["Authorization"], "Bearer test-token")
+            self.assertNotIn("Authorization", external.args[2])
+        with patch.object(client, "_send") as send:
+            with self.assertRaises(UserError):
+                client._token('Bearer realm="http://registry.example.org:5001/auth"', "")
+            send.assert_not_called()
+
+    def test_https_cannot_redirect_to_http(self):
+        client = Registry(profile(self.fields), self.fields["password"])
+        redirect = Mock(status=307)
+        redirect.getheader.return_value = "http://registry.example.org:5443/v2/demo/blobs/data"
+        with patch.object(client, "_send", return_value=nullcontext(redirect)) as send:
+            with self.assertRaisesRegex(UserError, "重定向"):
+                with client.request("/v2/demo/blobs/data"):
+                    pass
+            send.assert_called_once()
+
     def test_host_validation(self):
-        for url in ["https://abc@invalid", "http://example.org", "file:///tmp/example",
+        for url in ["https://abc@invalid", "file:///tmp/example",
                     "https://host.invalid:bad", "host.invalid/v2/"]:
             with self.subTest(url=url), self.assertRaises(UserError):
                 profile(dict(self.fields,url=url))

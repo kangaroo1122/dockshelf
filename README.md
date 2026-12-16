@@ -9,6 +9,8 @@
 - 批量导入、导出 TAR 文件，可设置默认导出目录和同名文件处理方式。
 - 连接 Harbor、Docker Hub 和 Registry V2 仓库，按平台拉取镜像、推送本地镜像或跨仓库复制。
 
+仓库连接默认使用 HTTPS，支持指定私有 CA 证书。连接仅提供 HTTP 的仓库时，请填写完整的 `http://` 地址，登录前需确认明文传输风险。
+
 ## 下载
 
 在 GitHub Releases 中选择对应系统的 AMD64 或 ARM64 安装包。管理本地镜像需要 Docker CLI 和运行中的 Docker 服务。

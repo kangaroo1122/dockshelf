@@ -1,3 +1,3 @@
 """镜仓 DockShelf."""
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"

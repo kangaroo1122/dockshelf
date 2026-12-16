@@ -61,8 +61,9 @@ class Registry:
         self.host = "docker.io" if cfg["kind"] == "hub" else urlsplit(self.base).netloc
         self.basic = ""
         if cfg["user"]:
-            if not self.base.startswith("https://"):
-                raise UserError("登录需要 HTTPS。")
+            if not self.base.startswith("https://") and not (
+                    self.base.startswith("http://") and cfg.get("httpAuthFor") == [self.base, cfg["user"]]):
+                raise UserError("请在仓库管理中确认 HTTP 登录风险。")
             self.basic = "Basic " + base64.b64encode((cfg["user"]+":"+password).encode()).decode()
         self.tokens = {}
         self.hints = {}

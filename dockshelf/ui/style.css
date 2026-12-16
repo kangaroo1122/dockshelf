@@ -306,8 +306,8 @@ progress::-webkit-progress-value { background:var(--primary); border-radius:6px 
 .tls-row button { height:37px; color:var(--primary) }
 #caInfo { user-select:text; font-size:12px; overflow-wrap:anywhere }
 #scopeBadge.unsafe,.pill.unsafe { background:#fff2e3; color:#a5460c; border-color:#ffd1aa }
-#riskWarning { display:flex; gap:9px; align-items:flex-start; margin-top:8px; cursor:pointer }
-#riskWarning input { margin-top:2px }
+#riskWarning,#httpWarning { display:flex; gap:9px; align-items:flex-start; margin-top:8px; cursor:pointer }
+#riskWarning input,#httpWarning input { margin-top:2px }
 #targetInfo.warning-text { color:#a5460c }
 @media(max-height:650px) {
  #modal:has(.certificate-options) { max-height:96vh; padding-block:13px }

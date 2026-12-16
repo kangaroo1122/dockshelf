@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dockshelf.engine import Docker, Image, UserError
-from dockshelf.registry import Registry, digest
+from dockshelf.registry import digest
 from dockshelf.service import Service
 from dockshelf.transfer import add_bytes, archive_images
 
@@ -102,7 +102,7 @@ def exercise(root, first, second):
         assert service.handle("testRegistry",cfg)==0
         service.handle("saveRegistry",cfg)
     a,b = service.handle("registries",{})
-    client, mirror = Registry(a), Registry(b)
+    client, mirror = service.remote.client(a["id"]), service.remote.client(b["id"])
     files = [sample(root/"app.tar"), sample(root/"old.tar","demo/quality-job:old","amd64","06")]
     targets = [("quality-job","stable"),("quality-job","old")]
     preview = prepare(service,"import",a["id"],targets,files)

@@ -44,7 +44,7 @@ def normalize_url(value):
     return url.scheme + "://" + host
 
 
-def profile(fields):
+def profile(fields, *, saved=False):
     name = fields.get("name", "").strip()
     if not name or len(name) > 60:
         raise UserError("请填写仓库名称，最多 60 个字符。")
@@ -69,15 +69,20 @@ def profile(fields):
     user = fields.get("user", "").strip()
     if ":" in user or "\n" in user or "\r" in user:
         raise UserError("用户名格式不正确。")
-    if user and base.startswith("http://"):
-        raise UserError("登录需要 HTTPS。HTTP 仅支持匿名测试仓库。")
     tls = fields.get("tls", "system")
     if tls not in ("system", "custom", "insecure"):
         raise UserError("请选择证书验证方式。")
     if base.startswith("http://") and tls != "system":
         raise UserError("证书设置仅适用于 HTTPS 仓库。")
-    return dict(name=name, url=base, kind=kind, project=project, paths=", ".join(paths), tls=tls,
-                user=user, writable=fields.get("writable") is True, remember=bool(user and fields.get("remember")))
+    cfg = dict(name=name, url=base, kind=kind, project=project, paths=", ".join(paths), tls=tls,
+               user=user, writable=fields.get("writable") is True, remember=bool(user and fields.get("remember")))
+    if user and base.startswith("http://"):
+        # Bind saved consent to this origin and account, never to a TLS exception.
+        confirmed = fields.get("httpAuthFor") == [base, user] if saved else fields.get("acceptHttpRisk") is True
+        if not confirmed:
+            raise UserError("HTTP 不加密传输，请先确认登录风险。")
+        cfg["httpAuthFor"] = [base, user]
+    return cfg
 
 
 def desktop_vault():
@@ -88,12 +93,16 @@ def desktop_vault():
     return Keyring()
 
 
+def credential_scope(cfg):
+    return cfg["id"], cfg["url"], cfg["user"]
+
+
 def secret(action, cfg, password=None):
     try:
         if sys.platform in ("win32", "darwin"):
             backend = desktop_vault()
             # Use a distinct target even when only the server or username changes.
-            scope = json.dumps([cfg[k] for k in ("id", "url", "user")]).encode()
+            scope = json.dumps(credential_scope(cfg)).encode()
             target = "DockShelf/" + hashlib.sha256(scope).hexdigest()
             if action == "store":
                 return backend.set_password(target, cfg["user"], password)
@@ -137,7 +146,7 @@ class Connections:
         try:
             for entry in json.loads(self.path.read_text(encoding="utf-8")):
                 key = uuid.UUID(entry["id"]).hex
-                cfg = dict(profile(entry), id=key)
+                cfg = dict(profile(entry, saved=True), id=key)
                 if cfg["tls"] == "custom":
                     cfg.update({k:entry.get(k) for k in CERT_FIELDS})
                 self.entries[key] = cfg
@@ -163,12 +172,13 @@ class Connections:
     def password(self, cfg):
         if not cfg["user"]:
             return ""
-        value = self.sessions.get(cfg["id"])
+        scope = credential_scope(cfg)
+        value = self.sessions.get(scope)
         if not value and cfg["remember"]:
             value = secret("lookup", cfg)
         if not value:
             raise UserError("请在仓库管理中为「" + cfg["name"] + "」输入密码或访问令牌。")
-        self.sessions[cfg["id"]] = value
+        self.sessions[scope] = value
         return value
 
     def draft(self, fields):
@@ -205,9 +215,10 @@ class Connections:
             entries[key] = cfg
         _write_json(self.path, list(entries.values()))
         self.entries = entries
-        self.sessions.pop(key, None)
-        if password:
-            self.sessions[key] = password
+        if old:
+            self.sessions.pop(credential_scope(old), None)
+        if cfg and password:
+            self.sessions[credential_scope(cfg)] = password
         if old and old["remember"] and (not cfg or not cfg["remember"] or
                                         any(cfg[k] != old[k] for k in ("user", "url"))):
             secret("clear", old)
