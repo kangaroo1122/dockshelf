@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=镜仓 DockShelf
+GenericName=Docker 镜像管理器
+Comment=搜索、导入、导出和清理本地 Docker 镜像
+Exec=dockshelf
+Icon=io.dockshelf.Dockshelf
+Terminal=false
+Categories=Development;
+Keywords=Docker;Image;Container;镜像;镜仓;
+StartupNotify=true
+StartupWMClass=Dockshelf

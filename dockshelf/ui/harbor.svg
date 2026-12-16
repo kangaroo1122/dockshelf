@@ -1,0 +1,58 @@
+<svg class="art" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 460 170" fill="none" aria-hidden="true">
+ <defs>
+  <linearGradient id="platform" x2="0" y2="1">
+   <stop stop-color="#ebf6ff"/><stop offset="1" stop-color="#caddff"/>
+  </linearGradient>
+  <linearGradient id="roof" x1="0" y1="0" x2="1" y2="1">
+   <stop stop-color="#aee4ff"/><stop offset=".51" stop-color="#6ebaff"/><stop offset="1" stop-color="#5597ff"/>
+  </linearGradient>
+  <linearGradient id="side" x2=".9" y2=".4">
+   <stop stop-color="#549cff"/><stop offset="1" stop-color="#306cf5"/>
+  </linearGradient>
+  <linearGradient id="door" x2=".3" y2="1">
+   <stop stop-color="#296eed"/><stop offset="1" stop-color="#1b4dcc"/>
+  </linearGradient>
+  <g id="unit" stroke-width=".8" stroke-linejoin="round">
+   <path d="M0 19 35 0 111 40 76 59Z" fill="url(#roof)" stroke="#b5e0ff"/>
+   <path d="M0 19 76 59V96L0 56Z" fill="url(#side)" stroke="#77b5ff"/>
+   <path d="M76 59 111 40V77L76 96Z" fill="url(#door)" stroke="#648fff"/>
+   <path d="M0 20 76 60 111 41" stroke="white" opacity=".7"/>
+   <g transform="matrix(1 .526 0 1 0 19)">
+    <path d="M6 5V32M13 5V32M20 5V32M27 5V32M34 5V32M41 5V32M48 5V32M55 5V32M62 5V32M69 5V32" stroke="#184ec9" stroke-width="3" opacity=".58"/>
+    <path d="M7 5V32M14 5V32M21 5V32M28 5V32M35 5V32M42 5V32M49 5V32M56 5V32M63 5V32M70 5V32" stroke="#8acbff" stroke-width="1.5"/>
+    <path d="M2 2H74V35H2Z" stroke="#a0d5ff" opacity=".68"/>
+   </g>
+   <g transform="matrix(1 -.54 0 1 76 59)">
+    <path d="M3 4H32V33H3Z M17.5 4V33M9 4V33M26 4V33" stroke="#77acff" stroke-width="1.4"/>
+    <path d="M6 22h6M23 22h6M6 9h6M23 9h6" stroke="#bbebff" stroke-width="2"/>
+   </g>
+   <g transform="matrix(1 .526 -1 .54 35 0)" stroke="#d8f2ff" stroke-width="1.7" opacity=".55">
+    <path d="M6 4V30M13 4V30M20 4V30M27 4V30M34 4V30M41 4V30M48 4V30M55 4V30M62 4V30M69 4V30"/>
+   </g>
+  </g>
+  <g id="cube" stroke="#e8faff" stroke-width="1">
+   <path d="m0 9 17-9 17 9-17 9Z" fill="#b8e2ff"/>
+   <path d="m0 9 17 9v19L0 28Z" fill="#87beff"/>
+   <path d="m17 18 17-9v19l-17 9Z" fill="#5997ff"/>
+  </g>
+ </defs>
+ <g stroke="#a4c8ff" stroke-width="1.1">
+  <path d="m62 118 84-45 74 39 124-66 71 38M77 75l50 26 64-34 97 50 89-48 86 46M89 144l86-46 128-67 47 25 52-28M210 150l100-53 96 51M334 148l61-33 44 23" opacity=".5"/>
+  <path d="m35 95 79-42 182 96 144-76M120 155l75-40 86 46M306 87l111-59M78 46l180 95" stroke-dasharray="3 5" opacity=".72"/>
+  <g fill="#98bfff" stroke="white"><circle cx="63" cy="117" r="4"/><circle cx="401" cy="28" r="4"/><circle cx="127" cy="101" r="4"/><circle cx="396" cy="115" r="4"/><circle cx="114" cy="53" r="3"/></g>
+ </g>
+ <path d="m147 99 97 53a9 9 0 0 0 9 0l101-54v-8l-207 2Z" fill="#bbd7ff"/>
+ <path d="m149 89 96-51a9 9 0 0 1 8 0l98 51q6 3 0 6l-98 52a9 9 0 0 1-8 0l-96-52q-6-3 0-6Z" fill="url(#platform)" stroke="white" stroke-width="2"/>
+ <path d="m183 92 79 43 74-39-79-40Z" fill="#86b5ff" opacity=".63"/>
+ <use xlink:href="#unit" x="221" y="19"/>
+ <use xlink:href="#unit" x="184" y="39"/>
+ <use xlink:href="#unit" x="184" y="1"/>
+ <use xlink:href="#cube" x="103" y="79"/>
+ <use xlink:href="#cube" transform="translate(355 52) scale(.8)"/>
+ <use xlink:href="#cube" transform="translate(336 115) scale(.57)"/>
+ <g fill="white" stroke="#c1dfff">
+  <path d="M121 42a8 8 0 0 1 6-15 14 14 0 0 1 27-1 9 9 0 0 1 4 16Z"/>
+  <path d="M369 34a6 6 0 0 1 1-12 10 10 0 0 1 19 1 6 6 0 0 1 0 11Z"/>
+ </g>
+ <path d="M87 76v-9m-4 4h8m76-15v-9m-4 4h8m161-25v-9m-4 4h8m84 73v-9m-4 4h8" stroke="#79aeff" stroke-width="2" stroke-linecap="round"/>
+</svg>

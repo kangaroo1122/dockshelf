@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>镜仓 · DockShelf</title>
+<style>{{style.css}}</style>
+</head>
+<body>
+<header>
+ <div class="brand">{{logo.svg}}<b>镜仓</b><span>DockShelf</span></div>
+ <div class="filter source"><select id="source" aria-label="切换镜像来源"><option value="">本地 Docker</option></select><span data-icon="down"></span></div>
+ <button id="manage" class="plain" title="添加或管理远程仓库" data-icon="cloud">仓库管理</button>
+ <div class="spacer"></div>
+ <div id="connection"><i></i><span>正在连接</span></div>
+ <div class="line"></div>
+ <button id="refresh" class="plain" title="刷新镜像列表 (Ctrl+R)" data-icon="refresh">刷新</button>
+ <button id="settings" class="plain" data-icon="settings">设置</button>
+ <button id="fullscreen" class="plain" title="切换全屏 (F11)" aria-keyshortcuts="F11" data-icon="fullscreen"></button>
+</header>
+<main>
+ <section class="summary">
+  {{harbor.svg}}
+  <div class="scope-title"><h1 id="scopeTitle">本地镜像</h1><span id="scopeBadge" hidden></span></div>
+  <div class="metrics">
+   <div><span data-icon="layers">镜像总数</span><strong id="total">—</strong></div>
+   <div title="相同镜像 ID 只统计一次，包含共享层，实际磁盘占用可能更小"><span data-icon="disk"><span id="sizeLabel">镜像总大小</span></span><strong id="size">—</strong></div>
+   <div><span data-icon="box"><span id="thirdMetric">悬空镜像</span></span><strong id="dangling">—</strong></div>
+   <div><button id="oldToggle" aria-pressed="false" title="按同一完整仓库名下的创建时间筛选旧版标签">
+    <span data-icon="history">旧版标签</span><strong id="oldCount">—</strong>
+   </button></div>
+  </div>
+ </section>
+ <section class="panel">
+  <div class="toolbar">
+   <label class="search">
+    <span data-icon="search"></span>
+    <input type="text" id="search" placeholder="搜索名称、标签、ID 或架构" autocomplete="off" spellcheck="false" aria-label="搜索名称、标签、ID 或架构">
+    <kbd>Ctrl K</kbd>
+    <button id="clear" title="清空搜索" class="small" data-icon="x" hidden></button>
+   </label>
+   <div class="filter">
+    <select id="filter" aria-label="筛选镜像"><option value="all">全部镜像</option><option value="older">旧版标签</option><option value="tagged">已标记</option><option value="dangling">悬空镜像</option></select>
+    <span data-icon="down"></span>
+   </div>
+   <div class="spacer"></div>
+   <button id="push" title="推送到远程仓库" data-icon="upload" disabled>推送</button>
+   <button id="pull" data-icon="download" title="按平台拉取到本机 Docker" hidden>拉取</button>
+   <button id="copyRemote" title="复制到其他仓库或标签" data-icon="copy" hidden>复制</button>
+   <button id="prune" data-icon="broom" title="清理未被容器使用的悬空镜像">清理悬空镜像</button>
+   <button id="remove" class="danger" data-icon="trash" disabled>删除</button>
+   <button id="import" data-icon="import" title="从本地归档导入镜像 (Ctrl+O)" disabled>导入</button>
+   <button id="export" class="primary" data-icon="export" disabled>导出</button>
+  </div>
+  <div id="remoteScope" hidden>
+   <button class="link" id="range" data-icon="search">查找远程标签</button>
+   <span id="rangeInfo" class="clip"></span>
+   <button id="clearRange" class="link" hidden>重置范围</button>
+   <button id="issues" class="link" hidden>查看异常</button>
+   <div class="spacer"></div><button class="link" id="moreRemote" hidden>加载更多</button>
+  </div>
+  <nav id="groups" aria-label="镜像分组" hidden>
+   <div class="filter grouping">
+    <span data-icon="folder"></span>
+    <select id="groupMode" aria-label="分组方式">
+     <option value="smart">智能分组</option>
+     <option value="prefix">名称前缀</option>
+     <option value="registry">仓库地址</option>
+     <option value="repo">镜像名称</option>
+     <option value="platform">平台架构</option>
+    </select>
+    <span data-icon="down"></span>
+   </div>
+   <div id="groupList"></div>
+   <button class="plain" id="browseGroups" data-icon="search" aria-haspopup="dialog" title="搜索和切换分组 (Ctrl+G)"><span id="browseLabel">查找分组</span></button>
+  </nav>
+  <div id="oldNote" hidden>
+   <span data-icon="history"></span>按完整仓库名比较创建时间。仅显示早于本地最新镜像的标签，同秒并列或时间未知的除外。
+   <div class="spacer"></div><button class="link" id="showAll">全部镜像</button>
+  </div>
+  <div class="viewport">
+   <table>
+    <colgroup><col class="check"><col><col class="tag"><col class="platform-col"><col class="identifier"><col class="amount"><col class="date"><col class="ops"></colgroup>
+    <thead><tr>
+     <th><input type="checkbox" id="all" aria-label="全选筛选结果" title="全选筛选结果"></th>
+     <th><button data-sort="repo">镜像名称</button></th>
+     <th><button data-sort="tag">标签</button></th>
+     <th><button data-sort="platform" title="镜像的操作系统、CPU 架构及变体">平台 / 架构</button></th>
+     <th id="idHead">镜像 ID</th>
+     <th><button data-sort="size">大小</button></th>
+     <th><button data-sort="timestamp" title="Docker 记录的镜像创建时间（本地时区）">创建时间</button></th>
+     <th>操作</th>
+    </tr></thead>
+    <tbody id="images"></tbody>
+   </table>
+   <div class="empty" id="empty" hidden></div>
+  </div>
+  <footer>
+   <span id="count">共 0 项</span>
+   <span class="line"></span>
+   <span>已选择 <b id="selected">0</b> 项</span>
+   <button class="link" id="reset" hidden>取消选择</button>
+   <div class="spacer"></div>
+   <div id="pages" hidden>
+    <button class="small" id="prev" title="上一页" data-icon="left"></button>
+    <span id="page"></span>
+    <button class="small" id="next" title="下一页" data-icon="right"></button>
+   </div>
+   <span id="updated"></span>
+  </footer>
+ </section>
+</main>
+<dialog id="groupPicker" aria-labelledby="groupTitle">
+ <div class="heading"><h2 id="groupTitle">查找分组</h2><button id="closeGroups" class="small" data-icon="x" title="关闭"></button></div>
+ <label class="search">
+  <span data-icon="search"></span>
+  <input type="text" id="groupQuery" aria-label="搜索分组" placeholder="输入分组名称" autocomplete="off" spellcheck="false" autofocus>
+ </label>
+ <div class="hint" id="groupHint"></div>
+ <div id="groupOptions"></div>
+</dialog>
+<dialog id="modal" aria-labelledby="dialog-title">
+ <div class="heading"><h2 id="dialog-title"></h2><button id="close" class="small" data-icon="x" title="关闭"></button></div>
+ <div id="content"></div>
+ <div class="error" id="error" role="alert" hidden></div>
+ <div class="actions">
+  <button id="cancel">取消</button>
+  <button id="confirm" class="primary">确定</button>
+ </div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script>{{app.js}}</script>
+<script>{{remote.js}}</script>
+</body>
+</html>
