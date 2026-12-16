@@ -20,29 +20,33 @@ class InstanceTests(unittest.TestCase):
     def test_process_lock_and_recovery_after_crash(self):
         # Exercise the actual Windows mutex on Windows and the macOS flock on POSIX.
         child = """
-import sys, time
+import os, sys
 from pathlib import Path
 from tests.test_instance import guard
 with guard(Path(sys.argv[1])) as primary:
-    print(primary, flush=True)
-    time.sleep(15)
+    print(os.getpid() if primary else 0, flush=True)
+    sys.stdin.read()
+    os._exit(23)  # Bypass the guard's cleanup to simulate a crash.
 """
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            with subprocess.Popen([sys.executable, "-c", child, folder], stdout=subprocess.PIPE,
+            with subprocess.Popen([sys.executable, "-c", child, folder],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   cwd=Path(__file__).resolve().parents[1], text=True) as owner:
-                try:
-                    self.assertEqual(owner.stdout.readline().strip(), "True")
-                    with patch.object(instance, "_show_mac_app") as mac, \
-                            patch.object(instance, "_show_windows_window") as win, \
-                            guard(root) as primary:
-                        self.assertFalse(primary)
-                        if sys.platform == "win32":
-                            win.assert_called_once_with("DockShelf test window")
-                        else:
-                            mac.assert_called_once_with(owner.pid)
-                finally:
-                    owner.kill()
+                pid = int(owner.stdout.readline())
+                self.assertGreater(pid, 0)
+                with patch.object(instance, "_show_mac_app") as mac, \
+                        patch.object(instance, "_show_windows_window") as win, \
+                        guard(root) as primary:
+                    self.assertFalse(primary)
+                    if sys.platform == "win32":
+                        win.assert_called_once_with("DockShelf test window")
+                    else:
+                        mac.assert_called_once_with(pid)
+                # A Windows venv may launch the lock holder through a separate
+                # redirector. Let the holder exit and wait for its exit code.
+                owner.stdin.close()
+                self.assertEqual(owner.wait(timeout=10), 23)
             for _ in range(2):
                 with guard(root) as primary:
                     self.assertTrue(primary)

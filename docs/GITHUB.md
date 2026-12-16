@@ -69,6 +69,8 @@ Windows ARM64 使用 CoreCLR。构建时，pip 通过 Git 安装[依赖清单](.
 
 各平台都会运行单元测试和打包后程序的 `--self-test`。Windows 在生成安装程序前检查 WinForms 能否加载，macOS 用 `lipo` 检查可执行文件的架构并在生成 DMG 后执行 `hdiutil verify`。Linux 检查 DEB 的架构。自检不打开窗口，也不需要连接 Docker。
 
+若 Windows 构建在 `test_process_lock_and_recovery_after_crash` 失败，可激活与目标架构一致的 Python 3.12 虚拟环境，在项目根目录运行 `python -m unittest -v tests.test_instance`。这项测试检查程序运行时能否阻止重复启动，以及异常退出后能否立即重开。
+
 安装后可按以下场景检查实际桌面行为。Windows 安装包未配置代码签名，macOS 应用未配置 Developer ID 签名和公证。
 
 | 检查项 | 预期结果 |
