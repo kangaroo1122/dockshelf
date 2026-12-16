@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id)
 const symbols = {
   cloud:'<path d="M6 19a5 5 0 0 1-.6-10A7 7 0 0 1 19 10a4.5 4.5 0 0 1-.5 9H6Z"/>',
   upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
-  download:'<path d="M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5"/>',
+  pull:'<path d="M5 16a4.5 4.5 0 0 1 .4-8.8A7 7 0 0 1 18.8 8a4.1 4.1 0 0 1 .2 8M12 10v11m-4-4 4 4 4-4"/>',
   fullscreen:'<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
   settings:'<path d="m9.4 3 .5-1h4.2l.7 2.4 2.1 1.2 2.4-.5 2.1 3.6-1.7 1.8v3l1.7 1.8-2.1 3.6-2.4-.5-2.1 1.2-.7 2.4H9.9l-.7-2.4-2.1-1.2-2.4.5-2.1-3.6 1.7-1.8v-3L2.6 8.7l2.1-3.6 2.4.5 2.1-1.2Z"/><circle cx="12" cy="12" r="3.5"/>',
   history:'<path d="M3.3 9A9 9 0 1 1 4 16M3 4v5h5M12 7v5l3 2"/>',
@@ -13,7 +13,7 @@ const symbols = {
   refresh:'<path d="M20.5 10a8.7 8.7 0 0 0-15-4l-2 2m0-5v5h5M3.5 14a8.7 8.7 0 0 0 15 4l2-2m0 5v-5h-5"/>',
   search:'<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>',
   trash:'<path d="M3 6h18M9 6V3h6v3M5.5 6l1 14a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7"/>',
-  export:'<path d="M12 3v12M7 10l5 5 5-5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/>',
+  export:'<path d="M16 19v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h7l5 5v2M11 3v5h5M9 15h13m-4-4 4 4-4 4"/>',
   import:'<path d="M12 15V3M7 8l5-5 5 5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/>',
   broom:'<path d="m21 3-8 8m-2.5-3 6 6-2 2.5-7-7ZM8 10c-2 2-3.8 3-6 3 1 4 5 8 10 9 0-3 1-5 2.5-6M6 18l2-2"/>',
   copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/>',
@@ -129,7 +129,7 @@ function row(item,index) {
     <td class="platforms" title="${escapeText(item.platform)}">${visible.map(name => '<span>'+escapeText(name)+'</span>').join('') || '未知'}${extra}</td>
     <td>${isRemote() ? remoteStatus(item) : `<div class="hash" title="${escapeText(item.id)}">${escapeText(id.slice(0,12))}${littleButton('copy','copy','复制完整镜像 ID')}</div>`}</td>
     <td>${size(item.size)}</td><td class="created" title="${escapeText(item.created)}">${escapeText(item.created)}${item.pushed ? '<small class="pushed" title="推送时间">推送 '+escapeText(item.pushed)+'</small>' : ''}</td>
-    <td><div class="row-actions">${littleButton('export','export','导出镜像')}${isRemote() ? littleButton('pull','download','拉取到本机 Docker') : littleButton('remove','trash','删除镜像','delete')}</div></td>
+    <td><div class="row-actions">${littleButton('export','export','导出为 TAR 文件')}${isRemote() ? littleButton('pull','pull','拉取到本机 Docker') : littleButton('remove','trash','删除镜像','delete')}</div></td>
   </tr>`
 }
 // Compute counts after search and status filters, before applying the chosen group.
