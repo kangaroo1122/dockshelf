@@ -1,6 +1,6 @@
 # 镜仓 DockShelf
 
-镜仓是一款用于管理本地 Docker 镜像和远程镜像仓库的桌面应用，支持 Windows、macOS 和 Linux。
+镜仓是一款用于管理本地 Docker 镜像和远程镜像仓库的桌面应用，支持 Windows、macOS 和 Linux。重新打开应用时，会回到上次选择的本地 Docker 或远程仓库。
 
 ## 主要功能
 

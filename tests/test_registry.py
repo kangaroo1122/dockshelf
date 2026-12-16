@@ -26,6 +26,55 @@ class Profiles(unittest.TestCase):
         self.addCleanup(env.stop)
         self.fields = dict(name="Test",url="registry.example.org:5443",user="tester",password="dummy-secret")
 
+    def test_desktop_source_survives_restart_and_offline_switches(self):
+        svc = Service()
+        self.assertEqual(svc.handle("settings", {})["source"], "")
+        cfg, = svc.handle("saveRegistry", self.fields)
+        with patch.object(Registry, "repositories", side_effect=UserError("offline")):
+            result = svc.request("remoteList", {"id":cfg["id"]}, None, None)
+        self.assertEqual(result["error"], "offline")
+        saved = svc.remote.connections.source_path
+        self.assertEqual(json.loads(saved.read_text()), {"id":cfg["id"]})
+
+        restarted = Service()
+        self.assertEqual(restarted.handle("settings", {})["source"], cfg["id"])
+        with patch("dockshelf.connections._write_json") as write:
+            result = restarted.request("remoteList", {"id":cfg["id"]}, None, None)
+            self.assertIn("密码", result["error"])
+            write.assert_not_called()
+        with patch("dockshelf.service.Docker.current", side_effect=UserError("offline")):
+            result = restarted.request("list", {}, None, None)
+        self.assertEqual(result["error"], "offline")
+        self.assertEqual(Service().handle("settings", {})["source"], "")
+
+    def test_selected_registry_rename_and_removal(self):
+        c = Connections()
+        first, password = c.draft(self.fields)
+        c.update(first["id"], first, password)
+        c.select_source(first["id"])
+        other, _ = c.draft(dict(name="Other", url="other.example.org"))
+        c.update(other["id"], other)
+        c.update(first["id"], dict(first, name="Renamed"), password)
+        self.assertEqual(Connections().selected, first["id"])
+        c.update(other["id"])
+        self.assertEqual(Connections().selected, first["id"])
+        c.update(first["id"])
+        self.assertEqual(c.selected, "")
+        self.assertEqual(Connections().selected, "")
+
+    def test_invalid_or_unwritable_source_does_not_block_browsing(self):
+        c = Connections()
+        cfg, password = c.draft(self.fields)
+        c.update(cfg["id"], cfg, password)
+        for invalid in ("broken", "null", "{}", '{"id":[]}', '{"id":"removed"}'):
+            c.source_path.write_text(invalid)
+            self.assertEqual(Connections().selected, "")
+        with patch("dockshelf.connections._write_json", side_effect=PermissionError), patch("sys.stderr"):
+            c.select_source(cfg["id"])
+        self.assertEqual(c.selected, cfg["id"])
+        self.assertEqual(Connections().profiles(), [cfg])
+
+
     def test_session_only_and_read_only_default(self):
         c = Connections()
         data, password = c.draft(self.fields)

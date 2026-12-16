@@ -125,7 +125,8 @@ class Service:
 
     def handle(self, action, data, progress=lambda value: None):
         if action == "settings":
-            return {"prefs": read_settings(), "home": str(Path.home()), "version": VERSION, "platforms": DEFAULT_PLATFORMS}
+            return {"prefs": read_settings(), "home": str(Path.home()), "version": VERSION,
+                    "platforms": DEFAULT_PLATFORMS, "source": self.remote.connections.selected}
         if action == "saveSettings":
             return write_settings(data["folder"], data["mode"], data.get("platform",""))
         if action == "openFolder" and self.last_folder:
@@ -173,6 +174,9 @@ class Service:
         if not self.lock.acquire(blocking=False):
             return {"error": "请等待当前操作完成。"}
         try:
+            # Remember the desktop selection before connecting, even when the source is offline.
+            if action in ("list", "remoteList"):
+                self.remote.connections.select_source(data["id"] if action == "remoteList" else "")
             if action == "chooseArchives":
                 self.remote.sources, self.remote.plan = [], []
                 self.archives = []

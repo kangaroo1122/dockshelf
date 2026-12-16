@@ -10,14 +10,19 @@ def scenario(stack, work, chooser):
     one = stack.enter_context(registry(work, "研发仓库", tls))
     chooser.get_filename.return_value = str(tls[0])
     two = stack.enter_context(registry(work, "交付仓库"))
-    Service().handle("saveRegistry", two)
+    previous = Service()
+    saved, = previous.handle("saveRegistry", two)
+    opened = previous.request("remoteList", {"id":saved["id"]}, lambda _: None, None)
+    assert "value" in opened, opened
     files = [sample(work/"quality.tar"),sample(work/"older.tar","demo/quality-job:old","amd64","06")]
     chooser.get_filenames.return_value = [str(p) for p in files]
     Docker.server_platform = lambda d: "linux/arm64"
     Docker.load = lambda d,path: [archive_images(path)[0]["ref"]]
     Docker.save = lambda d,item,path: sample(path,item.ref)
     return [
-        ("typeof ready!=='undefined' && ready && !busy && profiles.length===1","$('manage').click()",None),
+        ("typeof ready!=='undefined' && ready && !busy && activeProfile()?.name==='交付仓库' "
+         "&& $('scopeTitle').textContent==='交付仓库' && !$('pull').hidden && $('prune').hidden",
+         "$('manage').click()", "restored-registry"),
         ("modal.open && document.querySelector('.profile .pill.unsafe')?.innerText==='HTTP 未加密'",
          "document.querySelector('[data-edit]').click()", "profiles"),
         ("!!$('httpHint') && !$('httpHint').hidden && $('tls-row').hidden",

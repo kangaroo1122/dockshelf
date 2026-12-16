@@ -639,7 +639,7 @@ async function start() {
     defaultPlatforms = saved.platforms
     home = saved.home
     version = saved.version
-    populateProfiles(await call("registries"),"")
-    await refresh()
+    populateProfiles(await call("registries"),saved.source)
+    await changeSource()
   } catch(e) { empty('error','启动失败',e.message,'重试',start) }
 }

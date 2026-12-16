@@ -155,6 +155,26 @@ class Connections:
         except (ValueError, KeyError, TypeError, OSError, AttributeError, UserError):
             self.invalid = True
 
+        self.source_path = self.path.with_name("source.json")
+        self.selected = ""
+        try:
+            key = json.loads(self.source_path.read_text(encoding="utf-8"))["id"]
+            if key in self.entries:
+                self.selected = key
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # No saved connection, or an unreadable selection: use local Docker.
+
+    def select_source(self, key):
+        if key == self.selected:
+            return
+        if key:
+            self.get(key)
+        try:
+            _write_json(self.source_path, {"id": key})
+        except OSError as exc:
+            print(f"无法保存镜像来源：{exc}", file=sys.stderr)
+        self.selected = key
+
     def profiles(self):
         return [public_profile(v) for v in self.entries.values()]
 
@@ -215,6 +235,8 @@ class Connections:
             entries[key] = cfg
         _write_json(self.path, list(entries.values()))
         self.entries = entries
+        if not cfg and self.selected == key:
+            self.select_source("")
         if old:
             self.sessions.pop(credential_scope(old), None)
         if cfg and password:
