@@ -1,5 +1,7 @@
 pyinstaller==6.22.3
-pywebview==6.2.1 ; sys_platform == "win32" or sys_platform == "darwin"
+pywebview==6.2.1 ; sys_platform == "darwin" or (sys_platform == "win32" and platform_machine != "ARM64" and platform_machine != "arm64")
+# pywebview #1832 fixes the WinForms folder picker and WebView2 loading on CoreCLR.
+pywebview @ git+https://github.com/r0x0r/pywebview.git@ec11e828642069eb9b946c1e56dbf0fd7b6e7299 ; sys_platform == "win32" and (platform_machine == "ARM64" or platform_machine == "arm64")
 keyring==25.7.0 ; sys_platform == "win32" or sys_platform == "darwin"
 Pillow>=10,<13 ; sys_platform == "win32" or sys_platform == "darwin"
 pythonnet==3.2.1 ; sys_platform == "win32"
