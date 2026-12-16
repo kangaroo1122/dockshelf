@@ -1,8 +1,12 @@
 """Select hosted runners and transfer exactly the verified files for each platform."""
 import argparse
+import ast
 import hashlib
 import json
+import os
+import re
 import shutil
+import subprocess
 
 from build import OUT, ROOT, current_target, products
 
@@ -14,6 +18,28 @@ RUNNERS = {
     "macos-amd64": "macos-15-intel",
     "macos-arm64": "macos-15",
 }
+
+
+def version_at(sha):
+    """Read the version literal without executing code from another commit."""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("Expected a commit SHA")
+    source = subprocess.check_output(["git", "show", f"{sha}:dockshelf/__init__.py"], cwd=ROOT)
+    for node in ast.parse(source).body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == "VERSION" for t in targets):
+                return ast.literal_eval(node.value)
+    raise ValueError(f"Missing VERSION in {sha}")
+
+
+def should_package(event, before, after):
+    if event == "workflow_dispatch":
+        return True
+    # A newly created branch has no previous version to compare against.
+    if event != "push" or before == "0" * 40:
+        return False
+    return version_at(before) != version_at(after)
 
 
 def matrix(target):
@@ -51,11 +77,15 @@ def stage(target, source, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("matrix").add_argument("target", choices=["all", *RUNNERS])
+    commands.add_parser("plan").add_argument("target", choices=["all", *RUNNERS])
     commands.add_parser("stage").add_argument("target", choices=RUNNERS)
     args = parser.parse_args()
-    if args.command == "matrix":
-        print("matrix=" + json.dumps(matrix(args.target), separators=(",", ":")))
+    if args.command == "plan":
+        package = should_package(os.environ["GITHUB_EVENT_NAME"], os.environ.get("BEFORE", ""),
+                                 os.environ["GITHUB_SHA"])
+        print("package=" + str(package).lower())
+        if package:
+            print("matrix=" + json.dumps(matrix(args.target), separators=(",", ":")))
     else:
         stage(args.target, OUT, ROOT / "build/artifact")
 

@@ -3,12 +3,13 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import uuid
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from github_actions import RUNNERS, ROOT, products, verified_files
+from github_actions import RUNNERS, ROOT, products, verified_files, version_at
 from dockshelf import VERSION
 
 TAG = f"v{VERSION}"
@@ -90,11 +91,26 @@ def get_release(sha):
                "draft": True, "name": f"DockShelf {TAG}", "body": MARKER})
 
 
+def can_publish(sha):
+    head = api("git/ref/heads/main")["object"]["sha"]
+    if head == sha:
+        return True
+    # A later tests-only push must not suppress the initial release. Never
+    # let an older run overwrite a published release or follow a force push.
+    if os.getenv("GITHUB_EVENT_NAME") != "push" or api("releases/tags/" + TAG, optional=True):
+        return False
+    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", sha, head], cwd=ROOT)
+    if ancestor.returncode == 1:
+        return False
+    ancestor.check_returncode()
+    return version_at(head) == VERSION
+
+
 def publish(files, sha):
     if not re.fullmatch(r"v\d+\.\d+\.\d+", TAG):
         raise ValueError("Expected a numeric major.minor.patch app version")
-    if api("git/ref/heads/main")["object"]["sha"] != sha:
-        print("A newer commit is on main. Skipping release.")
+    if not can_publish(sha):
+        print("Skipping superseded release.")
         return
     release = get_release(sha)
     rid = release["id"]

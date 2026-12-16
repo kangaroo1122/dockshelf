@@ -114,6 +114,26 @@ class ReleaseTests(unittest.TestCase):
             self.upload(windows_amd64=b"second")
         self.assertEqual(self.payloads(), previous)
 
+    @patch.dict(os.environ, GITHUB_EVENT_NAME="push")
+    def test_follow_up_push_does_not_cancel_initial_publication(self):
+        sha = "b" * 40
+        with patch.object(release.subprocess, "run") as git, \
+                patch.object(release, "version_at", return_value=VERSION) as version:
+            git.return_value.returncode = 0
+            self.assertTrue(release.can_publish(sha))
+            git.assert_called_once_with(["git", "merge-base", "--is-ancestor", sha, self.head],
+                                        cwd=release.ROOT)
+            version.assert_called_once_with(self.head)
+            version.return_value = "99.1.0"
+            self.assertFalse(release.can_publish(sha))
+            version.return_value = VERSION
+            git.return_value.returncode = 1
+            self.assertFalse(release.can_publish(sha))
+            git.return_value.returncode = 0
+            self.upload(windows_amd64=b"newer")
+            self.assertFalse(release.can_publish(sha))
+
+    @patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch")
     def test_stale_run_and_manual_releases_are_protected(self):
         release.publish({}, "b" * 40)
         self.assertFalse(self.releases)

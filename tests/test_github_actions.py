@@ -3,7 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 try:
     import yaml
@@ -29,15 +29,40 @@ class ActionsTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             ci.matrix("unsupported")
 
+    def test_plan_compares_version_values_across_the_whole_push(self):
+        before, after = "b" * 40, "a" * 40
+        with patch.object(ci.subprocess, "check_output") as show:
+            show.side_effect = [b'VERSION = "1.2.3"', b"# Formatting only\nVERSION: str = '1.2.3'\n"]
+            self.assertFalse(ci.should_package("push", before, after))
+            self.assertEqual(show.call_args_list, [
+                call(["git", "show", f"{sha}:dockshelf/__init__.py"], cwd=ROOT)
+                for sha in (before, after)
+            ])
+            show.side_effect = [b'VERSION = "1.2.3"', b'VERSION = "1.2.4"']
+            self.assertTrue(ci.should_package("push", before, after))
+
+    def test_manual_build_and_new_branch_do_not_need_a_previous_commit(self):
+        with patch.object(ci, "version_at") as previous:
+            self.assertTrue(ci.should_package("workflow_dispatch", "", "a" * 40))
+            self.assertFalse(ci.should_package("push", "0" * 40, "a" * 40))
+            previous.assert_not_called()
+
     @unittest.skipUnless(yaml, "Release builds include PyYAML")
     def test_workflow_dispatch_and_permissions(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8"))
         self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
+        self.assertEqual(set(workflow["on"]["push"]["paths-ignore"]), {"**.md", "docs/**", ".gitignore"})
         target = workflow["on"]["workflow_dispatch"]["inputs"]["target"]
         self.assertEqual(target["options"], ["all", *ci.RUNNERS])
         self.assertEqual(target["default"], "all")
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         jobs = workflow["jobs"]
+        plan = jobs["plan"]["steps"]
+        self.assertEqual(plan[0]["with"]["fetch-depth"], 0)
+        self.assertIn("github.event.before", plan[1]["env"]["BEFORE"])
+        self.assertEqual(plan[-1]["if"], "steps.select.outputs.package == 'false'")
+        self.assertIn("unittest discover", plan[-1]["run"])
+        self.assertEqual(jobs["build"]["if"], "needs.plan.outputs.package == 'true'")
         self.assertFalse(jobs["build"]["strategy"]["fail-fast"])
         self.assertEqual(jobs["release"]["permissions"], {"contents": "write"})
         self.assertIn("refs/heads/main", jobs["release"]["if"])

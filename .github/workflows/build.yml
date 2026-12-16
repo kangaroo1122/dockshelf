@@ -3,6 +3,10 @@ name: DockShelf installers
 "on":
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
   workflow_dispatch:
     inputs:
       target:
@@ -22,28 +26,39 @@ name: DockShelf installers
 permissions:
   contents: read
 
-concurrency:
-  group: dockshelf-installers-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   plan:
+    name: Check version and run tests
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      package: ${{ steps.select.outputs.package }}
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - id: select
-        name: Select native runners
+        name: Select build targets
         env:
           TARGET: ${{ inputs.target || 'all' }}
-        run: python3 packaging/github_actions.py matrix "$TARGET" >> "$GITHUB_OUTPUT"
+          BEFORE: ${{ github.event.before }}
+        run: python3 packaging/github_actions.py plan "$TARGET" >> "$GITHUB_OUTPUT"
+      - name: Select Python for unit tests
+        if: steps.select.outputs.package == 'false'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Run unit tests
+        if: steps.select.outputs.package == 'false'
+        run: |
+          python3 -m pip install --disable-pip-version-check 'PyYAML>=6,<7'
+          python3 -m unittest discover -s tests -t .
 
   build:
     needs: plan
+    if: needs.plan.outputs.package == 'true'
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
@@ -89,6 +104,9 @@ jobs:
 
   release:
     name: Publish successful installers to Releases
+    concurrency:
+      group: dockshelf-installers-${{ github.ref }}
+      cancel-in-progress: false
     needs: build
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.build.result == 'success' || needs.build.result == 'failure') }}
     runs-on: ubuntu-24.04
@@ -99,6 +117,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Collect verified packages from this run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

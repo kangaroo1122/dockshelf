@@ -1,8 +1,10 @@
 # 构建与发布
 
-[GitHub Actions](../.github/workflows/build.yml) 在推送到 `main` 时自动构建 Windows、macOS 和 Linux 的 AMD64、ARM64 安装包。单独构建某个平台时，打开 **Actions → DockShelf installers → Run workflow**，选择分支和目标平台。
+推送到 `main` 时，[GitHub Actions](../.github/workflows/build.yml) 会跳过只涉及 Markdown、`docs/` 或 `.gitignore` 的改动。其他推送默认只运行单元测试。
 
-只有 `main` 分支会发布到 GitHub Releases。版本号取自 [`VERSION`](../dockshelf/__init__.py)。同一版本重新构建时，只更新本次成功生成的安装包，保留其他平台的文件和原有版本标签。发布新版本前请先更新版本号。
+发布新版本时，修改 [`VERSION`](../dockshelf/__init__.py) 并推送。整次推送前后的版本号不同时，工作流会测试并构建 Windows、macOS 和 Linux 的 AMD64、ARM64 安装包，按版本发布到 GitHub Releases。
+
+如需补发，在 **Actions → DockShelf installers → Run workflow** 中选择 `main` 和目标平台，或用 `all` 构建全部平台。同版本只更新本次成功构建的安装包。手动选择其他分支时只构建，不发布。
 
 ## 本地构建
 
