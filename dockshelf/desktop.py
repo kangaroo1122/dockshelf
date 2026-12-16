@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 
 from .certificates import CERT_PATTERNS
+from .instance import APP_ID, linux_activation_socket, mac_instance, windows_instance
 from .service import Service
 from .storage import ARCHIVE_PATTERNS, read_window_state, write_window_state
 
@@ -22,7 +23,7 @@ def page():
     return html
 
 
-def linux(application_id="io.dockshelf.Dockshelf"):
+def linux(application_id=APP_ID):
     import gi
     gi.require_version("Gdk", "3.0")
     gi.require_version("Gtk", "3.0")
@@ -32,12 +33,26 @@ def linux(application_id="io.dockshelf.Dockshelf"):
     GLib.set_application_name(TITLE)
     GLib.set_prgname("dockshelf")
     application = Gtk.Application(application_id=application_id)
-    service = Service()
+    channel = watch = None
 
     def activate(app):
-        if app.get_active_window():
-            app.get_active_window().present()
+        nonlocal channel, watch
+        windows = app.get_windows()
+        if windows:
+            (app.get_active_window() or windows[0]).present()
             return
+        if app.get_dbus_connection() is None:
+            channel = linux_activation_socket(application_id)
+            if channel is None:
+                return
+
+            def wake(*_):
+                channel.recv(16)
+                app.activate()
+                return GLib.SOURCE_CONTINUE
+
+            watch = GLib.io_add_watch(channel.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, wake)
+        service = Service()
         win = Gtk.ApplicationWindow(application=app, title=TITLE)
         mode, normal_size = read_window_state(SIZE, MIN_SIZE)
         display = win.get_display()
@@ -158,7 +173,13 @@ def linux(application_id="io.dockshelf.Dockshelf"):
         view.load_html(page(), None)
 
     application.connect("activate", activate)
-    return application.run([sys.argv[0]])
+    try:
+        return application.run([sys.argv[0]])
+    finally:
+        if watch is not None:
+            GLib.source_remove(watch)
+        if channel is not None:
+            channel.close()
 
 
 def native_window_mode(native, previous):
@@ -261,4 +282,8 @@ def portable():
 
 
 def main():
-    return linux() if sys.platform.startswith("linux") else portable()
+    if sys.platform.startswith("linux"):
+        return linux()
+    guard = windows_instance(TITLE) if sys.platform == "win32" else mac_instance()
+    with guard as primary:
+        return portable() if primary else 0
