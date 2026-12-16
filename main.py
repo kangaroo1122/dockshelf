@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
+import os
 import sys
+import traceback
 
-from dockshelf.desktop import main, page
+from dockshelf.desktop import load_webview, main, page
 
 
 def self_test():
@@ -11,7 +13,7 @@ def self_test():
         if marker not in html:
             raise RuntimeError("Missing UI resource " + marker)
     if sys.platform in ("darwin", "win32"):
-        import webview
+        load_webview()
         from dockshelf.connections import desktop_vault
         desktop_vault()
         if sys.platform == "win32":
@@ -26,5 +28,17 @@ def self_test():
     return 0
 
 
+def run_self_test():
+    try:
+        return self_test()
+    except Exception:
+        log = os.environ.get("DOCKSHELF_TEST_LOG")
+        if not log:
+            raise
+        with open(log, "w", encoding="utf-8") as output:
+            traceback.print_exc(file=output)
+        return 1
+
+
 if __name__ == "__main__":
-    raise SystemExit(self_test() if sys.argv[1:] == ["--self-test"] else main())
+    raise SystemExit(run_self_test() if sys.argv[1:] == ["--self-test"] else main())

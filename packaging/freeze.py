@@ -30,7 +30,8 @@ else:
     flags += ["--collect-all", "webview", "--icon", str(root / "packaging/logo.png"),
               "--copy-metadata", "keyring"]
     if sys.platform == "win32":
-        flags += ["--hidden-import", "keyring.backends.Windows",
+        flags += ["--add-data", f"{root / 'dockshelf/windows.runtimeconfig.json'}:dockshelf",
+                  "--hidden-import", "keyring.backends.Windows",
                   "--collect-submodules", "win32ctypes", "--collect-all", "pythonnet"]
     else:
         flags += ["--osx-bundle-identifier", "io.dockshelf.Dockshelf",

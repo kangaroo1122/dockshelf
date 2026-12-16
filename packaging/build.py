@@ -37,8 +37,37 @@ def products(target):
     return [f"DockShelf-{target}." + {"windows":"exe","macos":"dmg"}[system]]
 
 
+def report_failure(message):
+    # Job annotations remain visible when the full runner log requires login.
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        text = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print("::error title=DockShelf build::" + text, flush=True)
+
+
 def run(*args, **kwargs):
-    subprocess.run([str(x) for x in args], cwd=ROOT, check=True, **kwargs)
+    command = [str(x) for x in args]
+    label = subprocess.list2cmdline(command)
+    print("+", label, flush=True)
+    try:
+        subprocess.run(command, cwd=ROOT, check=True, **kwargs)
+    except (OSError, subprocess.SubprocessError) as error:
+        report_failure(f"{type(error).__name__}: {label}")
+        raise
+
+
+def self_test(executable, stage):
+    # The PyInstaller windowed bootloader has no console on Windows. Capture
+    # Python failures in a file so an exception dialog cannot stall the runner.
+    log = stage / "self-test.log"
+    try:
+        run(executable, "--self-test", timeout=120,
+            env={**os.environ, "DOCKSHELF_TEST_LOG": str(log)})
+    finally:
+        if log.is_file():
+            trace = log.read_text(encoding="utf-8").strip()
+            if trace:
+                print(trace, flush=True)
+                report_failure("Desktop self-test: " + trace.splitlines()[-1][:500])
 
 
 def windows_compiler():
@@ -60,15 +89,23 @@ def desktop_package(python, target, stage):
     run(python, PACK / "freeze.py")
     if windows:
         app = folder / "DockShelf"
-        run(app / "DockShelf.exe", "--self-test", timeout=120)
+        if target == "windows-arm64":
+            from windows_runtime import bundle_runtime
+            try:
+                bundle_runtime(app)
+            except Exception as error:
+                report_failure(f"Bundling .NET Desktop ARM64 failed ({type(error).__name__})")
+                raise
+        self_test(app / "DockShelf.exe", stage)
         arch = "x64compatible" if target.endswith("amd64") else "arm64"
         run(compiler, "/Qp", f"/DVersion={VERSION}", f"/DArch={arch}",
             f"/DOutput={stage}", f"/DInstaller={Path(file).stem}", f"/DAppFiles={app}", PACK / "windows.iss")
     else:
         app = folder / "DockShelf.app"
         exe = app / "Contents/MacOS/DockShelf"
-        run("lipo", "-verify_arch", platform.machine(), exe)
-        run(exe, "--self-test", timeout=120)
+        # Apple lipo consumes all remaining arguments as architectures.
+        run("lipo", exe, "-verify_arch", platform.machine())
+        self_test(exe, stage)
         source = stage / "volume"
         source.mkdir()
         run("ditto", app, source / app.name)

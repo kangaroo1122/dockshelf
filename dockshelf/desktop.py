@@ -182,8 +182,25 @@ def native_window_mode(native, previous):
     return previous
 
 
-def portable():
+def load_webview():
+    # Python.NET's default .NET Framework loader only ships x86/x64 DLLs.
+    # Load native Windows Desktop before pywebview imports clr or WinForms.
+    if sys.platform == "win32":
+        import sysconfig
+        if sysconfig.get_platform() == "win-arm64":
+            import pythonnet
+            options = {"runtime_config": str(Path(__file__).with_name("windows.runtimeconfig.json"))}
+            if getattr(sys, "frozen", False):
+                options["dotnet_root"] = str(Path(sys.executable).parent / "dotnet")
+            pythonnet.load("coreclr", **options)
+            import clr
+            clr.AddReference("Microsoft.Win32.SystemEvents")
     import webview
+    return webview
+
+
+def portable():
+    webview = load_webview()
 
     service = Service()
     mode, normal_size = read_window_state(SIZE, MIN_SIZE)
