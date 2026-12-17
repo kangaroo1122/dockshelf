@@ -24,8 +24,11 @@
  <section class="summary" aria-label="镜像概览">
   <div class="metrics">
    <div><span data-icon="layers">镜像总数</span><strong id="total">—</strong></div>
+   <i aria-hidden="true"></i>
    <div title="相同镜像 ID 只统计一次，包含共享层，实际磁盘占用可能更小"><span data-icon="disk"><span id="sizeLabel">镜像总大小</span></span><strong id="size">—</strong></div>
+   <i aria-hidden="true"></i>
    <div><span data-icon="box"><span id="thirdMetric">悬空镜像</span></span><strong id="dangling">—</strong></div>
+   <i aria-hidden="true"></i>
    <div><button id="oldToggle" aria-pressed="false" title="按同一完整仓库名下的创建时间筛选旧版标签">
     <span data-icon="history">旧版标签</span><strong id="oldCount">—</strong>
    </button></div>

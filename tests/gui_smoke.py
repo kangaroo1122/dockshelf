@@ -86,6 +86,7 @@ if fixture:
     steps.insert(2, (
         f"$('images').rows[{visible_rows - 1}].getBoundingClientRect().bottom <= "
         "document.querySelector('.viewport').getBoundingClientRect().bottom + 0.5 && "
+        "$('total').previousElementSibling.getBoundingClientRect().bottom <= $('total').getBoundingClientRect().top && "
         "$('oldToggle').getBoundingClientRect().right < document.querySelector('.summary .art').getBoundingClientRect().left",
         "document.title", None))
     (Path(work.name)/'report-worker.tar').write_bytes(b'keep-me')
