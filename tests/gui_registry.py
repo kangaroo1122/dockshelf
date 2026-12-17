@@ -21,7 +21,10 @@ def scenario(stack, work, chooser):
     Docker.save = lambda d,item,path: sample(path,item.ref)
     return [
         ("typeof ready!=='undefined' && ready && !busy && activeProfile()?.name==='交付仓库' "
-         "&& $('scopeTitle').textContent==='交付仓库' && !$('pull').hidden && $('prune').hidden",
+         "&& $('source').selectedOptions[0].textContent==='交付仓库' "
+         "&& $('manage').nextElementSibling===$('scopeBadge') && !$('scopeBadge').hidden "
+         "&& $('scopeBadge').getBoundingClientRect().right < $('connection').getBoundingClientRect().left "
+         "&& !$('pull').hidden && $('prune').hidden",
          "$('manage').click()", "restored-registry"),
         ("modal.open && document.querySelector('.profile .pill.unsafe')?.innerText==='HTTP 未加密'",
          "document.querySelector('[data-edit]').click()", "profiles"),
@@ -66,7 +69,7 @@ def scenario(stack, work, chooser):
         ("!!$('platform1') && !locked","$('confirm').click()","registry-pull"),
         ("!locked && $('dialog-title').textContent.includes('确认拉取')","$('confirm').click()",None),
         ("!locked && $('dialog-title').textContent.includes('2 项成功')","$('confirm').click(); $('source').value=''; changeSource()",None),
-        ("!isRemote() && !busy && ready && !$('prune').hidden && $('pull').hidden","$('images').querySelector('input').click(); $('push').click()",None),
+        ("!isRemote() && !busy && ready && $('scopeBadge').hidden && !$('prune').hidden && $('pull').hidden","$('images').querySelector('input').click(); $('push').click()",None),
         ("!!$('destination') && !locked","$('confirm').click()","registry-push"),
         ("!locked && $('dialog-title').textContent.includes('确认推送')","$('confirm').click()",None),
         ("!locked && $('dialog-title').textContent.includes('1 项成功')","$('confirm').click()",None),

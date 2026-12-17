@@ -20,8 +20,7 @@ function populateProfiles(entries, selected) {
 }
 function changeSource() {
   const remote = isRemote(), cfg = activeProfile()
-  $('source').title = remote ? cfg.url : '本地 Docker'
-  $('scopeTitle').textContent = remote ? cfg.name : '本地镜像'
+  $('source').title = remote ? cfg.name+' · '+cfg.url : '本地 Docker'
   $('scopeBadge').hidden = !remote
   $('scopeBadge').textContent = ['远程',cfg?.writable?'可写':'只读',connectionLabel(cfg)].filter(Boolean).join(' · ')
   $('scopeBadge').classList.toggle('unsafe',unsafeConnection(cfg))

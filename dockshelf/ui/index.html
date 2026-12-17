@@ -12,6 +12,7 @@
  <div class="brand">{{logo.svg}}<b>镜仓</b><span>DockShelf</span></div>
  <div class="filter source"><select id="source" aria-label="切换镜像来源"><option value="">本地 Docker</option></select><span data-icon="down"></span></div>
  <button id="manage" class="plain" title="添加或管理远程仓库" data-icon="cloud">仓库管理</button>
+ <span id="scopeBadge" hidden></span>
  <div class="spacer"></div>
  <div id="connection"><i></i><span>正在连接</span></div>
  <div class="line"></div>
@@ -20,9 +21,7 @@
  <button id="fullscreen" class="plain" title="切换全屏 (F11)" aria-keyshortcuts="F11" data-icon="fullscreen"></button>
 </header>
 <main>
- <section class="summary">
-  {{harbor.svg}}
-  <div class="scope-title"><h1 id="scopeTitle">本地镜像</h1><span id="scopeBadge" hidden></span></div>
+ <section class="summary" aria-label="镜像概览">
   <div class="metrics">
    <div><span data-icon="layers">镜像总数</span><strong id="total">—</strong></div>
    <div title="相同镜像 ID 只统计一次，包含共享层，实际磁盘占用可能更小"><span data-icon="disk"><span id="sizeLabel">镜像总大小</span></span><strong id="size">—</strong></div>
@@ -31,6 +30,7 @@
     <span data-icon="history">旧版标签</span><strong id="oldCount">—</strong>
    </button></div>
   </div>
+  {{harbor.svg}}
  </section>
  <section class="panel">
   <div class="toolbar">

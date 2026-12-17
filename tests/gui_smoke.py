@@ -81,6 +81,13 @@ steps = [
     ("!!$('preview') && !$('confirm').disabled", "$('cancel').click()", "preview"),
 ]
 if fixture:
+    # The sample includes wrapped repository names and a multi-platform image.
+    visible_rows = 4 if "--compact" in sys.argv else 6
+    steps.insert(2, (
+        f"$('images').rows[{visible_rows - 1}].getBoundingClientRect().bottom <= "
+        "document.querySelector('.viewport').getBoundingClientRect().bottom + 0.5 && "
+        "$('oldToggle').getBoundingClientRect().right < document.querySelector('.summary .art').getBoundingClientRect().left",
+        "document.title", None))
     (Path(work.name)/'report-worker.tar').write_bytes(b'keep-me')
     steps.extend([
         ("document.querySelector('.platforms').textContent==='linux/arm64' && document.querySelectorAll('.platforms')[2].children.length===2 && document.querySelectorAll('.platforms')[4].textContent==='未知'", "document.querySelector('[data-sort=platform]').click()", None),
