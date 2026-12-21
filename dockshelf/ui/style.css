@@ -148,7 +148,7 @@ h2 { font-size:19px; font-weight:650 }
 .hint { margin:7px 0 0 }
 .hint .link { display:inline; margin-left:8px }
 #settings { position:relative }
-#settings.has-update::after { content:""; position:absolute; right:3px; top:4px; width:7px; height:7px; border-radius:50%; background:var(--primary) }
+#settings.has-update::after { content:""; position:absolute; right:3px; top:4px; width:7px; height:7px; border-radius:50%; background:#ef495e }
 #modal:has(.updates) .heading { margin-bottom:10px }
 #modal:has(.updates) .actions { margin-top:15px }
 .updates { padding-bottom:13px; border-bottom:1px solid var(--line); font-size:13px }
@@ -157,7 +157,50 @@ h2 { font-size:19px; font-weight:650 }
 .updates label { margin-top:7px; gap:8px; cursor:pointer }
 #checkUpdate { height:31px; padding:0 10px }
 #updateStatus { margin-top:10px; color:var(--dim) }
-#updateStatus strong { color:#087b60 }
+#updateStatus.failed { color:var(--red) }
+#updateEntry { background:var(--tint); color:var(--primary); font-size:13px; height:32px; font-variant-numeric:tabular-nums }
+#updateEntry.ready { color:#087b60; background:#e8f9f2 }
+#updateEntry.failed { color:#b92735; background:#fff1f2 }
+#updateEntry .icon { height:16px; width:16px }
+#updateEntry:hover { filter:brightness(.97) }
+body:has(#updateDialog[open]) #modal { visibility:hidden }
+body:has(#updateDialog[open]) #modal::backdrop { background:transparent }
+#updateDialog { width:min(422px,92vw); padding:20px 24px 22px; max-height:95vh }
+#updateDialog .heading { margin-bottom:12px }
+#updateDialog .heading h2 { font-size:16px }
+.update-intro { text-align:center }
+.app-mark,#updateMark { display:block; margin:0 auto 12px; width:52px; height:52px }
+.app-mark { filter:drop-shadow(0 4px 6px #1c55e225) }
+#updateMark { border-radius:50%; padding:10px; color:#078a68; background:#e2f8ef }
+#updateMark .icon { width:100%; height:100% }
+#updateDialog:is(.failed,.installFailed) #updateMark { color:#c02c45; background:#fff1f2 }
+#updateDialog:is(.ready,.failed,.installFailed) .app-mark { display:none }
+#updateTitle { font-size:20px }
+#updateSubtitle,#updatePackage,#updateTransfer { color:var(--dim); font-size:13px }
+#updateSubtitle { margin:4px 0 20px }
+#updateNotes { background:#f5f8fd; padding:13px 15px; border-radius:10px; font-size:13px; line-height:1.8 }
+#updateNotes p { margin-top:4px; max-height:clamp(60px,22vh,155px); overflow:auto; overflow-wrap:anywhere; white-space:pre-line; color:#485b78; user-select:text }
+#updatePackage,#updateTransfer div { display:flex; align-items:center; justify-content:space-between; margin-top:10px }
+#updateFormat { height:30px; padding:0 6px; font-size:13px }
+#updateTransfer { font-variant-numeric:tabular-nums; margin:4px 0 25px }
+#updatePercent { color:var(--primary) }
+#updateProgress { display:block; margin:8px 0 }
+#updateDialog .actions { gap:9px; margin-top:20px }
+#updateExtra { min-width:0; font-size:13px; margin-right:auto }
+#updatePrimary { min-width:102px }
+@media(max-width:1060px) {
+ .remote header:has(#updateEntry:not([hidden])) .brand span { display:none }
+ header:has(#updateEntry:not([hidden])) .line { margin:0 5px }
+}
+@media(max-width:1000px) {
+ .remote header:has(#updateEntry:not([hidden])) #connection span { display:none }
+ .remote header:has(#updateEntry:not([hidden])) #connection { margin:0 6px }
+}
+@media(max-width:910px) {
+ header:has(#updateEntry:not([hidden])) #connection span { display:none }
+ .remote header:has(#updateEntry:not([hidden])) #refresh { font-size:0; gap:0 }
+ header:has(#updateEntry:not([hidden])) .source select { max-width:129px }
+}
 @media (max-height:760px) {
  #modal:has(.updates) { max-height:95vh; padding-block:16px }
  #modal:has(.updates) label.title { margin:10px 0 6px }

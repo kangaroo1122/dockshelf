@@ -1,5 +1,7 @@
 """Exercise GitHub Release creation and replacement against an in-memory API."""
 import hashlib
+import io
+import json
 import os
 import sys
 import tempfile
@@ -7,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dockshelf import VERSION
+from dockshelf import VERSION, updates
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "packaging"), *sys.path]):
     import release
@@ -100,6 +102,41 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(set(self.payloads()), {"DockShelf-macos-arm64.dmg", "SHA256SUMS"})
         self.assertEqual(self.payloads(tag), previous)
         self.assertEqual(len(self.releases), 2)
+
+    def test_changelog_section_reaches_the_release_and_update_dialog(self):
+        with patch.object(release, "ROOT", self.root), patch.object(release, "TAG", "v1.2.3"):
+            path = self.root / "CHANGELOG.md"
+            path.write_text("# 更新日志\n\n## v1.2.30\n- 其他版本\n\n## v1.2.3\n\n"
+                            "- 支持下载\n- 修复导出\n\n## v1.2.2\n- 旧版\n", encoding="utf-8")
+            self.upload(windows_arm64=b"original")
+            published = self.releases[release.TAG]
+            expected = "- 支持下载\n- 修复导出"
+            self.assertEqual(published["body"].partition(release.MARKER)[0].strip(), expected)
+            self.assertIn("DockShelf-windows-arm64.exe", published["body"])
+            response = json.dumps(dict(published, prerelease=False)).encode()
+            with patch.object(updates, "urlopen", return_value=io.BytesIO(response)):
+                self.assertEqual(updates.fetch_release()["notes"], expected)
+
+            path.write_text("## v1.2.3\n\n- 补充说明\n", encoding="utf-8")
+            self.upload(windows_arm64=b"rebuild")
+            self.assertEqual(published["body"].partition(release.MARKER)[0].strip(), "- 补充说明")
+            self.assertEqual(published["body"].count(release.MARKER), 1)
+
+    def test_missing_empty_or_duplicate_notes_do_not_mix_versions_or_erase_notes(self):
+        with patch.object(release, "ROOT", self.root), patch.object(release, "TAG", "v1.2.3"):
+            self.upload(windows_arm64=b"original")
+            published = self.releases[release.TAG]
+            self.assertTrue(published["body"].startswith(release.MARKER))
+            published["body"] = "- 原有说明\n\n" + published["body"]
+            for text in ("## v1.2.30\n- 其他版本", "## v1.2.3\n\n## v1.2.2\n- 旧版",
+                         "## v1.2.3\n- 第一段\n## v1.2.3\n- 第二段"):
+                with self.subTest(text=text), patch("builtins.print") as log:
+                    (self.root / "CHANGELOG.md").write_text(text, encoding="utf-8")
+                    self.upload(windows_arm64=b"rebuild")
+                    self.assertTrue(any(str(c.args[0]).startswith("::warning file=CHANGELOG.md::")
+                                        for c in log.call_args_list))
+                    self.assertEqual(published["body"].partition(release.MARKER)[0].strip(), "- 原有说明")
+                    self.assertEqual(published["body"].count(release.MARKER), 1)
 
     def test_failed_upload_or_rename_preserves_previous_installer(self):
         self.upload(windows_amd64=b"first")

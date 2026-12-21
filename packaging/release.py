@@ -106,6 +106,22 @@ def can_publish(sha):
     return version_at(head) == VERSION
 
 
+def release_notes(tag, previous_body):
+    path = ROOT / "CHANGELOG.md"
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    matches = []
+    for section in re.split(r"(?m)^##[ \t]+", text)[1:]:
+        heading, _, body = section.partition("\n")
+        if heading.strip() == tag:
+            matches.append(body.strip())
+    if len(matches) == 1 and matches[0]:
+        return matches[0]
+
+    print(f"::warning file=CHANGELOG.md::Expected one non-empty section headed '## {tag}'. "
+          "Keeping any existing release notes.")
+    return previous_body.partition(MARKER)[0].strip()
+
+
 def publish(files, sha):
     if not re.fullmatch(r"v\d+\.\d+\.\d+", TAG):
         raise ValueError("Expected a numeric major.minor.patch app version")
@@ -113,6 +129,7 @@ def publish(files, sha):
         print("Skipping superseded release.")
         return
     release = get_release(sha)
+    changes = release_notes(TAG, release["body"])
     rid = release["id"]
     assets = {a["name"]: a for a in release["assets"]}
     sums = {}
@@ -132,6 +149,8 @@ def publish(files, sha):
     notes = (f"{MARKER}\n镜仓 {TAG} · 最近构建提交 {sha[:12]}\n\n"
              f"本次构建的安装包\n\n{updated}\n\n其他平台保留该版本上次成功的安装包。"
              "可用 SHA256SUMS 校验下方的安装文件。")
+    if changes:
+        notes = changes + "\n\n" + notes
     fields = {"draft": False, "make_latest": "legacy", "name": f"DockShelf {TAG}", "body": notes}
     if release["draft"]:
         fields.update(tag_name=TAG, target_commitish=sha)

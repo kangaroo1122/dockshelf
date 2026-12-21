@@ -136,7 +136,18 @@ class Service:
         if action == "checkUpdate":
             return self.updater.check(automatic=data.get("automatic") is True)
         if action == "openRelease":
-            return self.updater.open_release(data.get("asset"))
+            return self.updater.open_release()
+        if action == "downloadUpdate":
+            return self.updater.download(data.get("asset"), progress)
+        if action == "openUpdateFolder" and not self.updater.folder.is_symlink():
+            return show_folder(self.updater.folder)
+        if action == "installUpdate":
+            if not self.lock.acquire(blocking=False):
+                raise UserError("请等待镜像操作完成后再安装。")
+            try:
+                return self.updater.install()
+            finally:
+                self.lock.release()
         if action == "openFolder" and self.last_folder:
             return show_folder(self.last_folder)
         if action in ("registries", "saveRegistry", "testRegistry", "forgetRegistry",
@@ -179,8 +190,12 @@ class Service:
         if action == "cancelBrowse":
             self.remote.cancel.set()
             return {"value":None}
-        # A slow GitHub request must not block image operations or closing the window.
-        lock = self.update_lock if action in ("checkUpdate", "openRelease") else self.lock
+        if action == "cancelUpdate":
+            self.updater.cancel()
+            return {"value": None}
+        # GitHub requests may run alongside Docker tasks. Installation needs both locks.
+        updating = action in ("checkUpdate", "downloadUpdate", "installUpdate", "openUpdateFolder")
+        lock = self.update_lock if updating else self.lock
         if not lock.acquire(blocking=False):
             return {"error": "请等待当前操作完成。"}
         try:

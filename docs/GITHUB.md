@@ -2,7 +2,9 @@
 
 推送到 `main` 时，[GitHub Actions](../.github/workflows/build.yml) 会跳过只涉及 Markdown、`docs/` 或 `.gitignore` 的改动。其他推送默认只运行单元测试。
 
-发布新版本时，修改 [`VERSION`](../dockshelf/__init__.py) 并推送。整次推送前后的版本号不同时，工作流会测试并构建 Windows、macOS 和 Linux 的 AMD64、ARM64 安装包，按版本发布到 GitHub Releases。
+发布新版本时，修改 [`VERSION`](../dockshelf/__init__.py)，在 [更新日志](../CHANGELOG.md) 顶部用 `## v1.12.0` 这样的标题记录对应版本的变化，一起推送到 `main`。
+
+版本号变化后，工作流会测试并构建 Windows、macOS 和 Linux 的 AMD64、ARM64 安装包。发布脚本只将对应版本的更新说明写入 GitHub Release，应用的更新窗口也会显示这段内容。条目缺失、为空或重复时，Actions 会发出警告，保留同版本已有的说明。
 
 如需补发，在 **Actions → DockShelf installers → Run workflow** 中选择 `main` 和目标平台，或用 `all` 构建全部平台。同版本只更新本次成功构建的安装包。手动选择其他分支时只构建，不发布。
 

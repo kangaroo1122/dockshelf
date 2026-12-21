@@ -1,4 +1,6 @@
 """Run with python3 -m tests.gui_smoke from a Linux desktop session."""
+import hashlib
+import io
 import os
 import sys
 import tempfile
@@ -10,7 +12,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('WebKit2', '4.1')
 from gi.repository import GLib, Gtk, Gdk, WebKit2
 
-from dockshelf import desktop, updates
+from dockshelf import desktop, service, updates
 from dockshelf.engine import Docker, Image, created_at
 from tests.test_import import make_archive
 from unittest.mock import Mock
@@ -21,7 +23,23 @@ out = Path(sys.argv[1] if len(sys.argv) > 1 else work.name)
 out.mkdir(exist_ok=True)
 fixture = "--fixture" in sys.argv
 installers = updates.products(updates.current_target())
-updates.fetch_release = Mock(return_value=("v99.0.0", installers))
+payload = bytes(9200000)
+metadata = {"digest": "sha256:"+hashlib.sha256(payload).hexdigest(), "size": len(payload)}
+updates.fetch_release = Mock(return_value={
+    "tag": "v99.0.0", "assets": dict.fromkeys(installers, metadata),
+    "notes": "- 可以在镜仓内下载更新，下载期间可继续管理镜像。\n- 标题栏显示下载进度，下载失败后可以重试。"
+})
+
+
+class SlowDownload(io.BytesIO):
+    def read1(self, size):
+        time.sleep(.04)
+        return super().read1(size)
+
+
+updates.urlopen = Mock(side_effect=[SlowDownload(payload), io.BytesIO(b"broken"), SlowDownload(payload)])
+updates.launch_installer = Mock(side_effect=[OSError("unavailable"), "opened"])
+service.show_folder = Mock(return_value=None)
 updates.webbrowser.open_new_tab = Mock(return_value=True)
 if "--compact" in sys.argv:
     desktop.SIZE = desktop.MIN_SIZE
@@ -70,8 +88,25 @@ steps = [
     ("typeof ready !== 'undefined' && ready && !busy && list.length > 0", "document.title", None),
     ("ready", "document.title", "home"),
     ("$('settings').classList.contains('has-update')", "$('settings').click()", None),
-    ("$('autoCheckUpdates')?.checked && $('updateStatus').textContent.includes('v99.0.0')", "$('checkUpdate').click()", None),
-    ("!$('checkUpdate').disabled && $('updateStatus').querySelectorAll('button').length===2", "$('updateStatus').querySelector('button').click(); $('autoCheckUpdates').click()", "update"),
+    ("$('autoCheckUpdates')?.checked && $('checkUpdate').textContent==='发现新版'", "$('checkUpdate').click()", "update-settings"),
+    ("updateDialog.open && $('updateNotes').textContent.includes('标题栏')", "$('updateExtra').click()", "update"),
+    ("!checkingUpdates && !$('updateFormat').hidden", "$('updatePrimary').click()", None),
+    ("$('updateProgress').value>0 && $('updateSpeed').textContent.includes('/s')", "$('updateLater').click()", "downloading"),
+    ("updateState==='available' && !$('updatePrimary').disabled", "$('updatePrimary').click()", None),
+    ("updateState==='failed' && $('updateError').textContent.includes('SHA-256')", "$('updatePrimary').click()", "download-error"),
+    ("updateState==='downloading' && $('updateProgress').value>0", "$('closeUpdate').click()", None),
+    ("!modal.open && !updateDialog.open && $('updateEntry').textContent.includes('%')", "$('refresh').click()", "background"),
+    ("!busy && ready", "$('updateEntry').click()", None),
+    ("updateDialog.open && updateState==='downloading'", "$('updatePrimary').click()", "resumed"),
+    ("!updateDialog.open && $('updateEntry').textContent.includes('立即安装')", "$('updateEntry').click()", "downloaded"),
+    ("updateDialog.open && $('updateSubtitle').textContent.includes('校验通过')", "$('updateExtra').click()", "ready"),
+    ("updateState==='ready'", "$('updatePrimary').click()", None),
+    ("updateState==='installFailed' && !$('updateError').hidden", "$('updatePrimary').click()", "install-error"),
+    ("updateState==='ready' && !checkingUpdates", "$('updatePrimary').click()", None),
+    ("!updateDialog.open", "$('settings').click()", None),
+    ("$('autoCheckUpdates')?.checked", "$('autoCheckUpdates').click(); $('checkUpdate').click()", None),
+    ("updateDialog.open", "$('updateLater').click()", None),
+    ("modal.open && !updateDialog.open && !$('autoCheckUpdates').checked", "true", None),
     ("$('folder') !== null && document.querySelector('input[value=overwrite]').checked", "document.querySelector('input[value=number]').click(); $('defaultPlatform').value='linux/amd64'; $('folder').value="+repr(work.name)+"; $('confirm').click()", "settings"),
     ("!modal.open && prefs.mode === 'number' && prefs.autoCheckUpdates===false", "$('settings').click()", None),
     ("!$('autoCheckUpdates').checked && document.querySelector('input[value=number]')?.checked && $('defaultPlatform').value==='linux/amd64' && $('folder').value==="+repr(work.name), "$('close').click()", "number"),
@@ -190,8 +225,11 @@ if not done:
 if remote:
     assert len(list((Path(work.name)/"exports").glob("*.tar"))) == 2
 elif fixture:
-    assert updates.fetch_release.call_count == 2
-    updates.webbrowser.open_new_tab.assert_called_once_with(f"{updates.RELEASES}/download/v99.0.0/{installers[0]}")
+    assert updates.fetch_release.call_count == 3
+    updates.webbrowser.open_new_tab.assert_not_called()
+    assert updates.launch_installer.call_count == 2
+    updates.launch_installer.assert_called_with(Path(work.name) / "dockshelf/updates" / installers[0])
+    service.show_folder.assert_called_once_with(Path(work.name) / "dockshelf/updates")
     chooser.set_select_multiple.assert_called_with(True)
     assert source.is_file() and second.is_file()
     assert len(list(Path(work.name).glob("*.tar"))) == 3

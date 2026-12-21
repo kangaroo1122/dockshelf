@@ -63,6 +63,11 @@ function toast(text, fail=false) {
   toastTimer = setTimeout(() => $('toast').hidden = true, fail ? 5500 : 2600)
 }
 window.waitForTask = () => {
+  if(updateDialog.open) return updateError('请等待当前任务完成或取消下载后再退出。')
+  if(updateState === 'downloading') {
+    const message = '正在下载更新，请在更新窗口取消下载或等待下载完成。'
+    return $('modal').open ? showError(message) : toast(message, true)
+  }
   if ($('modal').open) showError('当前任务仍在执行，完成后即可关闭。')
   else toast('请等待当前操作完成。',true)
 }
@@ -384,7 +389,7 @@ for(const key of ['remove','export']) {
   $(key).onclick = () => operate(key,filtered.filter(item => chosen.has(item.key)))
 }
 document.onkeydown = event => {
-  if($('groupPicker').open) return
+  if($('groupPicker').open || $('updateDialog').open) return
   if(event.key === 'F11' && !event.ctrlKey && !event.metaKey && !event.altKey) {
     event.preventDefault()
     if(!event.repeat) $('fullscreen').click()
@@ -466,59 +471,6 @@ function bindBrowse(after) {
     if(after) after()
   }
 }
-let updateInfo, updateError = '', checkingUpdates = false
-async function openRelease(asset) {
-  try { await call('openRelease',asset ? {asset} : {}) }
-  catch(e) { showError(e.message) }
-}
-function renderUpdate() {
-  const available = updateInfo?.available
-  const settings = $('settings')
-  settings.classList.toggle('has-update',!!available)
-  settings.title = available ? '发现新版 '+updateInfo.latest : ''
-  settings.setAttribute('aria-label',available ? '设置，'+settings.title : '设置')
-  const check = $('checkUpdate')
-  if(!check) return
-  check.disabled = checkingUpdates
-  check.textContent = checkingUpdates ? '检查中…' : '检查更新'
-  const status = $('updateStatus')
-  status.replaceChildren()
-  status.hidden = checkingUpdates || !(updateError || updateInfo)
-  if(status.hidden) return
-  if(updateError) status.textContent = updateError
-  else if(!available) status.textContent = updateInfo.latest==='v'+version ? '已是最新版本' : '当前版本高于 GitHub 最新正式版 '+updateInfo.latest
-  else {
-    const {latest,assets,target} = updateInfo
-    const label = document.createElement('strong')
-    label.textContent = '发现新版 '+latest
-    status.append(label)
-    if(!assets.length) {
-      status.append('暂无匹配的安装包，请查看 GitHub 发布页。')
-      return
-    }
-    label.textContent += ' · '+target.split('-')[1].toUpperCase()
-    for(const name of assets) {
-      const link = document.createElement('button')
-      link.className = 'link'
-      link.textContent = '下载 '+(name.endsWith('.tar.gz') ? 'TAR.GZ' : name.split('.').pop().toUpperCase())
-      link.title = '在浏览器中下载 '+name+'，下载后请手动安装'
-      link.onclick = () => openRelease(name)
-      status.append(link)
-    }
-  }
-}
-async function checkUpdates(automatic=false) {
-  if(checkingUpdates) return
-  checkingUpdates = true
-  updateError = ''
-  renderUpdate()
-  try { updateInfo = await call('checkUpdate',{automatic}) }
-  catch(e) { updateError = e.message }
-  finally {
-    checkingUpdates = false
-    renderUpdate()
-  }
-}
 $('settings').onclick = () => {
   dialog('设置',`
     <section class="updates">
@@ -527,7 +479,7 @@ $('settings').onclick = () => {
         <button id="checkUpdate">检查更新</button>
       </div>
       <label><input id="autoCheckUpdates" type="checkbox">启动时自动检查更新（每天一次）</label>
-      <div id="updateStatus" role="status" hidden></div>
+      <p id="updateStatus" role="status" hidden></p>
     </section>
     ${pathInput(true)}
     <p class="hint">导出时可以临时更换目录。<button class="link" id="default">恢复为用户目录</button></p>
@@ -546,9 +498,7 @@ $('settings').onclick = () => {
   for(const platform of defaultPlatforms) $('defaultPlatform').add(new Option(platform || '自动选择',platform))
   $('defaultPlatform').value=prefs.platform || ''
   $('autoCheckUpdates').checked = prefs.autoCheckUpdates!==false
-  $('checkUpdate').onclick = () => checkUpdates()
-  $('releasePage').onclick = () => openRelease()
-  renderUpdate()
+  bindUpdateSettings()
   $('default').onclick = () => { $('folder').value = home }
   bindBrowse()
 }
@@ -641,6 +591,7 @@ function operate(action, items) {
     prune ? '确认清理' : '确认删除',() => run(action,{keys:items.map(item=>item.key)}),true)
 }
 window.onProgress = data => {
+  if(data.kind === 'update') return updateProgress(data)
   if(!$('progress') || !modal.open) {
     if(isRemote() && busy && $('empty').querySelector('p')) $('empty').querySelector('p').textContent = data.index+' / '+data.count+'　'+data.ref
     return

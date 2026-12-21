@@ -9,7 +9,7 @@ from dockshelf.desktop import load_webview, main, page
 def self_test():
     """Check frozen resources and GUI dependencies without opening a window."""
     html = page()
-    for marker in ("function editProfile", "function refresh", "defaultPlatform"):
+    for marker in ("function editProfile", "function refresh", "function checkUpdates", "defaultPlatform"):
         if marker not in html:
             raise RuntimeError("Missing UI resource " + marker)
     if sys.platform in ("darwin", "win32"):

@@ -18,7 +18,7 @@ MIN_SIZE = (840, 540)
 
 def page():
     html = (UI / "index.html").read_text(encoding="utf-8")
-    for name in ("style.css", "app.js", "remote.js", "logo.svg", "harbor.svg"):
+    for name in ("style.css", "app.js", "updates.js", "remote.js", "logo.svg", "harbor.svg"):
         html = html.replace("{{" + name + "}}", (UI / name).read_text(encoding="utf-8"))
     return html
 
@@ -133,7 +133,7 @@ def linux(application_id=APP_ID):
                 threading.Thread(target=run, daemon=True).start()
 
         def close(*_):
-            if service.lock.locked():
+            if service.lock.locked() or service.updater.downloading:
                 emit("waitForTask")
                 return True
             state = win.get_window().get_state()
@@ -248,7 +248,10 @@ def portable():
             if action == "toggleFullscreen":
                 window.toggle_fullscreen()
                 return {"value": None}
-            return service.request(action, data, progress, choose)
+            response = service.request(action, data, progress, choose)
+            if action == "installUpdate" and response.get("value") == "exit":
+                window.destroy()
+            return response
 
     def maximized():
         nonlocal mode
@@ -265,7 +268,7 @@ def portable():
             normal_size = (int(width), int(height))
 
     def closing():
-        if service.lock.locked():
+        if service.lock.locked() or service.updater.downloading:
             window.evaluate_js("window.waitForTask()")
             return False
         write_window_state(native_window_mode(window.native, mode), normal_size)

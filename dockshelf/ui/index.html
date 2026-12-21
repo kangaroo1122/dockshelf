@@ -17,6 +17,7 @@
  <div id="connection"><i></i><span>正在连接</span></div>
  <div class="line"></div>
  <button id="refresh" class="plain" title="刷新镜像列表 (Ctrl+R)" data-icon="refresh">刷新</button>
+ <button id="updateEntry" class="plain" aria-haspopup="dialog" hidden></button>
  <button id="settings" class="plain" data-icon="settings">设置</button>
  <button id="fullscreen" class="plain" title="切换全屏 (F11)" aria-keyshortcuts="F11" data-icon="fullscreen"></button>
 </header>
@@ -132,8 +133,31 @@
   <button id="confirm" class="primary">确定</button>
  </div>
 </dialog>
+<dialog id="updateDialog" aria-labelledby="updateTitle">
+ <div class="heading"><h2>软件更新</h2><button id="closeUpdate" class="small" data-icon="x" title="关闭"></button></div>
+ <section class="update-intro">
+  <svg class="app-mark" viewBox="0 0 48 48" aria-hidden="true"><use href="#appLogo"/></svg>
+  <span id="updateMark" hidden></span>
+  <h2 id="updateTitle" role="status"></h2>
+  <p id="updateSubtitle"></p>
+ </section>
+ <section id="updateNotes" hidden><strong>更新内容</strong><p></p></section>
+ <div id="updatePackage"><span></span><select id="updateFormat" aria-label="安装包格式" hidden></select></div>
+ <section id="updateTransfer" hidden>
+  <div><span id="updateBytes"></span><strong id="updatePercent"></strong></div>
+  <progress id="updateProgress" aria-label="下载进度"></progress>
+  <div><span id="updateSpeed"></span><span id="updateEta"></span></div>
+ </section>
+ <p class="error" id="updateError" role="alert" hidden></p>
+ <div class="actions">
+  <button id="updateExtra" class="link"></button>
+  <button id="updateLater"></button>
+  <button id="updatePrimary" class="primary"></button>
+ </div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 <script>{{app.js}}</script>
+<script>{{updates.js}}</script>
 <script>{{remote.js}}</script>
 </body>
 </html>
